@@ -32,11 +32,6 @@ def print_banner(model: str, workspace: Path, max_model_calls: int) -> None:
     )
 
 
-def print_not_implemented() -> None:
-    """Print the placeholder shown until the interactive session exists."""
-    console.print("[dim]Interactive session not implemented yet.[/dim]")
-
-
 def print_error(message: str) -> None:
     """Print one escaped red error line."""
     console.print(f"[red]{escape(message)}[/red]")

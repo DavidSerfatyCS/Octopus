@@ -8,7 +8,9 @@ import typer
 
 from octopus import __version__
 from octopus.config import ConfigError, load_settings
-from octopus.ui import console, print_banner, print_error, print_not_implemented
+from octopus.repl import run_repl
+from octopus.session import Session
+from octopus.ui import console, print_banner, print_error
 
 APP_DESCRIPTION = (
     "Octopus is a small AI coding harness. It sends your requests to a model "
@@ -61,8 +63,8 @@ def start(
         metavar="MODEL_ID",
         help="Model ID to use (default: the configured OCTOPUS_MODEL).",
     ),
-    workspace: Path = typer.Option(
-        Path.cwd(),
+    workspace: Path | None = typer.Option(
+        None,
         "--workspace",
         "-w",
         metavar="PATH",
@@ -85,7 +87,8 @@ def start(
     """Start an Octopus session."""
     try:
         settings = load_settings()
-        resolved_workspace = _resolve_workspace(workspace)
+        workspace_path = workspace if workspace is not None else Path.cwd()
+        resolved_workspace = _resolve_workspace(workspace_path)
         call_limit = _parse_positive_int("--max-calls", max_calls)
         if call_limit is None:
             call_limit = settings.max_model_calls
@@ -94,18 +97,30 @@ def start(
         effective_model = effective_model.strip()
         if not effective_model:
             raise ValueError("--model must not be empty.")
+
+        print_banner(effective_model, resolved_workspace, call_limit)
+    except KeyboardInterrupt:
+        console.print()
+        raise typer.Exit(code=130) from None
     except (ConfigError, ValueError) as exc:
         print_error(str(exc))
         raise typer.Exit(code=1) from None
 
-    print_banner(effective_model, resolved_workspace, call_limit)
-    print_not_implemented()
+    session = Session(
+        model=effective_model,
+        workspace=resolved_workspace,
+        max_model_calls=call_limit,
+    )
+    run_repl(session)
 
 
 def main() -> None:
     """Run the Typer application and keep usage errors to one red line."""
     try:
         exit_code = app(standalone_mode=False)
+    except KeyboardInterrupt:
+        console.print()
+        raise SystemExit(130) from None
     except Exception as exc:
         # Typer has vendored Click in some versions; both exception types expose
         # format_message(), so duck typing keeps this working across versions.
