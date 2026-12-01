@@ -1,6 +1,6 @@
 # Video notes (Exercise 1)
 
-Log every screenshot or clip here. Files go in `../video-assets/`.
+Log every screenshot or clip here. Files go in `C:\Users\david\OneDrive - Reichman University\CS-David_Dell\Semester E\Advance Systems\HW\Assigment 2 NEW\video-assets\`.
 Later these feed a NotebookLM prompt for the video.
 
 | # | Milestone | File name | What it shows | Key numbers / notes |

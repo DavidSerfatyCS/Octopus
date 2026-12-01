@@ -7,12 +7,17 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
 (pages 1–4 of the PDF in the parent folder): build a Python CLI coding harness,
 7 milestones + video.
 
+## Locations
+- Repo: `C:\Users\david\playground\Octopus` (moved out of OneDrive).
+- Assignment PDF and video assets: `...\Semester E\Advance Systems\HW\Assigment 2 NEW\`.
+- Python venv: `.venv` inside the repo.
+
 ## Working method
 - The developer (Amo) writes the code with a coding agent via OpenRouter, one task at a time.
 - Claude acts as a guide: explains concepts, writes ready-to-paste task prompts, validates results. Claude does not write the harness code.
 - Coding agent: OpenCode via OpenRouter. It reads `AGENTS.md` and the project skill `.opencode/skills/octopus-dev/SKILL.md`.
 - Task prompts (written by Claude) use: Task / Context / Goal / Requirements / Out of scope / Before you write code answer (files, methods and why, edge cases, efficiency) / Done when / report + commit message.
-- Screenshots / video moments are logged in `docs/VIDEO_NOTES.md`; image files go in `../video-assets/` (outside the repo).
+- Screenshots / video moments are logged in `docs/VIDEO_NOTES.md`; image files go in `C:\Users\david\OneDrive - Reichman University\CS-David_Dell\Semester E\Advance Systems\HW\Assigment 2 NEW\video-assets\` (outside the repo).
 
 ## Decisions
 - Harness name: **Octopus**. Repo: https://github.com/DavidSerfatyCS/Octopus (private, invite dk8827).
