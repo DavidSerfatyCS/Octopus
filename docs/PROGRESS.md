@@ -35,8 +35,8 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
 ## Status
 - [x] Repo cloned, base structure, .env/.env.example, AGENTS.md
 - [ ] M1 — create a program in one file
-  - [ ] Task 1: package scaffold + config loading
-  - [ ] Task 2: Typer entry point + banner
+  - [x] Task 1: package scaffold + config loading
+  - [x] Task 2: Typer entry point + banner (harness tests: `pip install -e "harness[dev]"` then `pytest harness`)
   - [ ] Task 3: REPL loop
   - [ ] Task 4: OpenRouter client
   - [ ] Task 5: system prompt + JSON parsing
