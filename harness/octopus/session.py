@@ -14,9 +14,11 @@ if TYPE_CHECKING:
 class Session:
     """One interactive Octopus session.
 
-    ``history`` holds the chat messages exchanged with the model. It is only
-    read by the milestone 1 handler; a later task owns writing to it.
-    ``model_calls`` counts every request sent to the model, including retries.
+    ``history`` holds a compact transcript of successful requests: the user's
+    text and a one-line summary of the write, never the full file.
+    ``current_file`` is the relative name of the file being developed, or
+    ``None`` before the first successful write. ``model_calls`` counts every
+    request sent to the model, including retries.
     """
 
     model: str
@@ -25,3 +27,4 @@ class Session:
     history: list[dict] = field(default_factory=list)
     settings: Settings | None = None
     model_calls: int = 0
+    current_file: str | None = None

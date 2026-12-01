@@ -111,8 +111,31 @@ def test_help_lists_available_commands(capsys):
 
     output = capsys.readouterr().out
     assert "/help" in output
+    assert "/reset" in output
     assert "/exit" in output
     assert "/quit" in output
+
+
+def test_reset_clears_history_and_current_file(capsys):
+    session = make_session()
+    session.history = [
+        {"role": "user", "content": "build it"},
+        {"role": "assistant", "content": "Wrote portfolio.py (9 bytes)."},
+    ]
+    session.current_file = "portfolio.py"
+    calls: list[str] = []
+
+    run_repl(
+        session,
+        read_input=make_reader(["/reset", "/exit"]),
+        handle_request=lambda session, text: calls.append(text),
+    )
+
+    output = capsys.readouterr().out
+    assert session.history == []
+    assert session.current_file is None
+    assert calls == []
+    assert "Session reset." in output
 
 
 def test_default_handler_requires_session_settings(capsys):

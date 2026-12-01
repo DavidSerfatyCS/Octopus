@@ -1,11 +1,11 @@
-"""Parse a single-file JSON proposal and show it without writing any file."""
+"""Parse a single-file JSON proposal, show it and write it into the workspace."""
 
 from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import PurePosixPath, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Protocol
 
 from rich.markup import escape
@@ -14,6 +14,12 @@ from rich.syntax import Syntax
 
 from octopus.prompts import CORRECTION_PROMPT, SYSTEM_PROMPT
 from octopus.ui import console, print_error
+from octopus.workspace import (
+    WorkspaceError,
+    WriteResult,
+    resolve_in_workspace,
+    write_file,
+)
 
 if TYPE_CHECKING:
     from octopus.client import ChatResult
@@ -101,8 +107,12 @@ def _validate_filename(value: str) -> str:
     return name
 
 
-def _validate_payload(payload: Any) -> FileProposal:
-    """Validate the decoded JSON object and return the proposal."""
+def _validate_payload(payload: Any, expected_filename: str | None = None) -> FileProposal:
+    """Validate the decoded JSON object and return the proposal.
+
+    ``expected_filename`` pins the name a follow-up must keep; a different name
+    is a ``ReplyFormatError`` so the normal correction retry applies.
+    """
     if not isinstance(payload, dict):
         raise ReplyFormatError("reply must be a JSON object.")
 
@@ -130,30 +140,89 @@ def _validate_payload(payload: Any) -> FileProposal:
     if not content.strip():
         raise ReplyFormatError('"content" must not be empty.')
 
+    if expected_filename is not None and name != expected_filename:
+        raise ReplyFormatError(
+            f"a follow-up must keep the filename {expected_filename!r}, "
+            f"got {name!r}."
+        )
+
     return FileProposal(filename=name, content=content)
 
 
-def parse_file_reply(text: str) -> FileProposal:
+def parse_file_reply(
+    text: str, *, expected_filename: str | None = None
+) -> FileProposal:
     """Parse and validate one model reply into a ``FileProposal``.
 
     A JSON object may be wrapped in ``` or ```json fences. Everything else is
-    rejected instead of guessed at.
+    rejected instead of guessed at. ``expected_filename`` rejects a rename on a
+    follow-up request.
     """
     body = _strip_fences(text)
     try:
         payload = json.loads(body, strict=False)
     except json.JSONDecodeError:
         raise ReplyFormatError("reply is not valid JSON.") from None
-    return _validate_payload(payload)
+    return _validate_payload(payload, expected_filename)
 
 
-def build_messages(history: Sequence[Mapping[str, Any]], text: str) -> list[dict]:
-    """Build system + existing history + the new user request without mutating it."""
+def _user_message(text: str, current_file: str | None, file_content: str | None) -> str:
+    """Combine the request with the current file, clearly delimited."""
+    if current_file is None or file_content is None:
+        return text
+    return (
+        f"Current content of {current_file}:\n"
+        f"<<<FILE {current_file}>>>\n"
+        f"{file_content}\n"
+        f"<<<END FILE {current_file}>>>\n\n"
+        f"Request: {text}"
+    )
+
+
+def build_messages(
+    history: Sequence[Mapping[str, Any]],
+    text: str,
+    current_file: str | None = None,
+    file_content: str | None = None,
+) -> list[dict]:
+    """Build system + existing history + one user message, without mutating anything.
+
+    On a follow-up the single user message carries the current file content and
+    the new request, so the model always works from the file on disk.
+    """
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         *(dict(message) for message in history),
-        {"role": "user", "content": text},
+        {"role": "user", "content": _user_message(text, current_file, file_content)},
     ]
+
+
+def _print_dim(message: str) -> None:
+    """Print one dim status line."""
+    console.print(f"[dim]{escape(message)}[/dim]")
+
+
+def _load_current_file(session: Session) -> str | None:
+    """Read ``session.current_file`` from the workspace, or forget it if missing.
+
+    The file is re-read on every follow-up so edits made outside Octopus are
+    picked up. A deleted or unreadable file clears ``current_file`` and the
+    request continues as a fresh one.
+    """
+    if session.current_file is None:
+        return None
+
+    filename = session.current_file
+    try:
+        path = resolve_in_workspace(session.workspace, filename)
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError, WorkspaceError):
+        _print_dim(
+            f"{filename} is no longer readable in the workspace; "
+            "starting a fresh request."
+        )
+        session.current_file = None
+        return None
 
 
 def _call_model(
@@ -192,6 +261,47 @@ def _print_proposal(proposal: FileProposal) -> None:
             border_style="green",
             expand=False,
         )
+    )
+
+
+def _display_path(path: Path, workspace: Path) -> str:
+    """Show a written path relative to the workspace when possible."""
+    try:
+        return path.relative_to(workspace.resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _write_proposal(session: Session, proposal: FileProposal) -> WriteResult | None:
+    """Write the proposal inside the workspace and report one short line.
+
+    Returns the write result on success, or ``None`` when the path was rejected.
+    """
+    try:
+        result = write_file(session.workspace, proposal.filename, proposal.content)
+    except WorkspaceError as exc:
+        print_error(f"Write rejected: {exc}")
+        return None
+
+    action = "Created" if result.created else "Updated"
+    console.print(
+        f"{action} {escape(_display_path(result.path, session.workspace))}"
+        f" ({result.bytes_written} bytes)"
+    )
+    return result
+
+
+def _remember_success(
+    session: Session, text: str, filename: str, bytes_written: int
+) -> None:
+    """Keep a compact two-message turn and remember the file being developed."""
+    session.current_file = filename
+    session.history.append({"role": "user", "content": text})
+    session.history.append(
+        {
+            "role": "assistant",
+            "content": f"Wrote {filename} ({bytes_written} bytes).",
+        }
     )
 
 
@@ -234,16 +344,27 @@ def print_measurements(results: Sequence[ChatResult]) -> None:
 
 
 def handle_single_file_request(session: Session, text: str, client: ModelClient) -> None:
-    """Ask the model for one file, validate it and show the proposal.
+    """Ask the model for one file, validate it, show it and write it.
 
-    Nothing is written and ``session.history`` is not modified. A malformed
-    reply gets exactly one correction attempt, which counts as a model call.
+    The file is written inside ``session.workspace`` only; an unsafe path is
+    rejected without touching the disk. On success the turn is remembered as a
+    user request plus a one-line summary, and the file becomes the session's
+    current file; the next request sends that file's content from disk.
+    A malformed reply gets exactly one correction attempt, which counts as a
+    model call. Failed requests leave the session unchanged.
     """
     settings = session.settings
     if settings is None:
         raise ValueError("Session settings are missing; cannot call the model.")
 
-    messages = build_messages(session.history, text)
+    file_content = _load_current_file(session)
+    expected_filename = session.current_file
+    messages = build_messages(
+        session.history,
+        text,
+        current_file=session.current_file,
+        file_content=file_content,
+    )
     results: list[ChatResult] = []
 
     reply = _call_model(session, client, settings, messages, retry=False)
@@ -252,7 +373,9 @@ def handle_single_file_request(session: Session, text: str, client: ModelClient)
     results.append(reply)
 
     try:
-        proposal = parse_file_reply(reply.content or "")
+        proposal = parse_file_reply(
+            reply.content or "", expected_filename=expected_filename
+        )
     except ReplyFormatError as exc:
         print_error(f"Model reply rejected: {exc}")
         correction_messages = [
@@ -267,10 +390,19 @@ def handle_single_file_request(session: Session, text: str, client: ModelClient)
             return
         results.append(retry_reply)
         try:
-            proposal = parse_file_reply(retry_reply.content or "")
+            proposal = parse_file_reply(
+                retry_reply.content or "", expected_filename=expected_filename
+            )
         except ReplyFormatError as retry_exc:
             print_error(f"Model reply rejected again: {retry_exc}")
             return
 
     _print_proposal(proposal)
+    write_result = _write_proposal(session, proposal)
+    if write_result is None:
+        return
+
+    _remember_success(
+        session, text, proposal.filename, write_result.bytes_written
+    )
     print_measurements(results)

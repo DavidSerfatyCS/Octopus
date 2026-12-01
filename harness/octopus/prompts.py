@@ -16,6 +16,8 @@ Rules:
   library.
 - On a follow-up request, return the ENTIRE updated file again. Never return a
   fragment, a diff, or an explanation.
+- A follow-up includes the current file content. Keep the SAME "filename" as
+  the current file; never rename it.
 """
 
 CORRECTION_PROMPT = (

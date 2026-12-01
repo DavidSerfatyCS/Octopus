@@ -20,6 +20,8 @@ from octopus.single_file import (
 MODEL = "test/model"
 VALID = '{"filename": "portfolio.py", "content": "print(1)\\n"}'
 VALID_PROPOSAL = FileProposal(filename="portfolio.py", content="print(1)\n")
+FOLLOW_UP = '{"filename": "portfolio.py", "content": "print(2)\\n"}'
+RENAMED = '{"filename": "other.py", "content": "print(3)\\n"}'
 
 
 def make_settings(max_model_calls: int = 3) -> Settings:
@@ -33,10 +35,14 @@ def make_settings(max_model_calls: int = 3) -> Settings:
     )
 
 
-def make_session(max_model_calls: int = 3, model_calls: int = 0) -> Session:
+def make_session(
+    workspace: Path,
+    max_model_calls: int = 3,
+    model_calls: int = 0,
+) -> Session:
     return Session(
         model=MODEL,
-        workspace=Path("."),
+        workspace=workspace,
         max_model_calls=max_model_calls,
         settings=make_settings(max_model_calls),
         model_calls=model_calls,
@@ -101,25 +107,45 @@ def test_parse_rejects_bad_replies(text, reason):
     assert reason in str(excinfo.value)
 
 
-def test_valid_reply_shows_proposal_and_measurements(capsys):
-    session = make_session()
+def test_valid_reply_shows_proposal_and_measurements(capsys, tmp_path):
+    session = make_session(tmp_path)
     fake = make_fake(VALID)
 
     handle_single_file_request(session, "build a portfolio tracker", fake)
 
     output = capsys.readouterr().out
+    written = tmp_path / "portfolio.py"
+    assert written.read_text(encoding="utf-8") == "print(1)\n"
     assert "Proposed file: portfolio.py" in output
     assert "print(1)" in output
+    assert "Created portfolio.py (9 bytes)" in output
     assert "Tokens in/out:" in output
     assert "Elapsed:" in output
     assert "Cost:" in output
     assert session.model_calls == 1
     assert len(fake.calls) == 1
-    assert session.history == []
+    assert session.current_file == "portfolio.py"
+    assert session.history == [
+        {"role": "user", "content": "build a portfolio tracker"},
+        {"role": "assistant", "content": "Wrote portfolio.py (9 bytes)."},
+    ]
 
 
-def test_messages_start_with_system_prompt_and_end_with_request():
-    session = make_session()
+def test_existing_file_is_updated_without_appending(capsys, tmp_path):
+    target = tmp_path / "portfolio.py"
+    target.write_text("old = 1\n", encoding="utf-8")
+    session = make_session(tmp_path)
+    fake = make_fake(VALID)
+
+    handle_single_file_request(session, "rewrite it", fake)
+
+    output = capsys.readouterr().out
+    assert target.read_text(encoding="utf-8") == "print(1)\n"
+    assert "Updated portfolio.py (9 bytes)" in output
+
+
+def test_messages_start_with_system_prompt_and_end_with_request(tmp_path):
+    session = make_session(tmp_path)
     history = [
         {"role": "user", "content": "earlier request"},
         {"role": "assistant", "content": "earlier reply"},
@@ -134,11 +160,15 @@ def test_messages_start_with_system_prompt_and_end_with_request():
     assert "JSON" in messages[0]["content"]
     assert messages[1:3] == history
     assert messages[-1] == {"role": "user", "content": "new request"}
-    assert session.history == history
+    assert session.history == [
+        *history,
+        {"role": "user", "content": "new request"},
+        {"role": "assistant", "content": "Wrote portfolio.py (9 bytes)."},
+    ]
 
 
-def test_bad_reply_gets_one_correction_and_then_succeeds(capsys):
-    session = make_session()
+def test_bad_reply_gets_one_correction_and_then_succeeds(capsys, tmp_path):
+    session = make_session(tmp_path)
     fake = make_fake("this is not JSON", VALID)
 
     handle_single_file_request(session, "build it", fake)
@@ -155,8 +185,8 @@ def test_bad_reply_gets_one_correction_and_then_succeeds(capsys):
     assert "Proposed file: portfolio.py" in output
 
 
-def test_two_bad_replies_stop_with_the_reason(capsys):
-    session = make_session()
+def test_two_bad_replies_stop_with_the_reason(capsys, tmp_path):
+    session = make_session(tmp_path)
     fake = make_fake("not JSON", "still not JSON")
 
     handle_single_file_request(session, "build it", fake)
@@ -168,8 +198,8 @@ def test_two_bad_replies_stop_with_the_reason(capsys):
     assert "Proposed file" not in output
 
 
-def test_limit_reached_makes_no_client_call(capsys):
-    session = make_session(max_model_calls=1, model_calls=1)
+def test_limit_reached_makes_no_client_call(capsys, tmp_path):
+    session = make_session(tmp_path, max_model_calls=1, model_calls=1)
     fake = make_fake(VALID)
 
     handle_single_file_request(session, "build it", fake)
@@ -182,8 +212,8 @@ def test_limit_reached_makes_no_client_call(capsys):
     assert "not sent" in output
 
 
-def test_correction_retry_cannot_bypass_the_limit(capsys):
-    session = make_session(max_model_calls=1)
+def test_correction_retry_cannot_bypass_the_limit(capsys, tmp_path):
+    session = make_session(tmp_path, max_model_calls=1)
     fake = make_fake("not JSON", VALID)
 
     handle_single_file_request(session, "build it", fake)
@@ -198,8 +228,8 @@ def test_correction_retry_cannot_bypass_the_limit(capsys):
     assert "Proposed file" not in output
 
 
-def test_measurements_show_unavailable_for_missing_values(capsys):
-    session = make_session()
+def test_measurements_show_unavailable_for_missing_values(capsys, tmp_path):
+    session = make_session(tmp_path)
     result = make_result(
         VALID,
         prompt_tokens=10,
@@ -217,8 +247,8 @@ def test_measurements_show_unavailable_for_missing_values(capsys):
     assert "Cost: unavailable" in output
 
 
-def test_measurements_include_tokens_and_cost_when_present(capsys):
-    session = make_session()
+def test_measurements_include_tokens_and_cost_when_present(capsys, tmp_path):
+    session = make_session(tmp_path)
     result = make_result(
         VALID,
         prompt_tokens=10,
@@ -234,3 +264,119 @@ def test_measurements_include_tokens_and_cost_when_present(capsys):
     assert "Tokens in/out: 10/20" in output
     assert "Elapsed: 1.50 s" in output
     assert "Cost: $0.000000" in output
+
+
+def test_workspace_error_prints_one_red_line_and_writes_nothing(capsys, tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "outside.py"
+    outside.write_text("keep me\n", encoding="utf-8")
+    try:
+        (workspace / "portfolio.py").symlink_to(outside)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"this OS cannot create symlinks: {exc}")
+
+    session = make_session(workspace)
+    fake = make_fake(VALID)
+
+    handle_single_file_request(session, "build it", fake)
+
+    output = capsys.readouterr().out
+    assert "Write rejected:" in output
+    assert "escapes the workspace" in output
+    assert "Created portfolio.py" not in output
+    assert outside.read_text(encoding="utf-8") == "keep me\n"
+    assert session.history == []
+    assert session.current_file is None
+
+
+def test_follow_up_sends_current_file_content(tmp_path):
+    session = make_session(tmp_path, max_model_calls=5)
+    fake = make_fake(VALID, FOLLOW_UP)
+
+    handle_single_file_request(session, "build it", fake)
+    handle_single_file_request(session, "make it print 2", fake)
+
+    messages = fake.calls[1]["messages"]
+    assert messages[0]["role"] == "system"
+    assert messages[1:3] == [
+        {"role": "user", "content": "build it"},
+        {"role": "assistant", "content": "Wrote portfolio.py (9 bytes)."},
+    ]
+    request = messages[-1]
+    assert request["role"] == "user"
+    assert request["content"].startswith("Current content of portfolio.py:")
+    assert "<<<FILE portfolio.py>>>" in request["content"]
+    assert "print(1)\n" in request["content"]
+    assert request["content"].endswith("Request: make it print 2")
+    assert session.current_file == "portfolio.py"
+    assert len(session.history) == 4
+
+
+def test_follow_up_sends_the_file_as_it_is_on_disk(tmp_path):
+    session = make_session(tmp_path, max_model_calls=5)
+    fake = make_fake(VALID, FOLLOW_UP)
+
+    handle_single_file_request(session, "build it", fake)
+    (tmp_path / "portfolio.py").write_text("print(99)\n", encoding="utf-8")
+    handle_single_file_request(session, "make it print 2", fake)
+
+    request = fake.calls[1]["messages"][-1]["content"]
+    assert "print(99)\n" in request
+    assert "print(1)\n" not in request
+
+
+def test_deleted_file_is_treated_as_a_fresh_request(capsys, tmp_path):
+    session = make_session(tmp_path, max_model_calls=5)
+    fake = make_fake(VALID, FOLLOW_UP)
+
+    handle_single_file_request(session, "build it", fake)
+    (tmp_path / "portfolio.py").unlink()
+    handle_single_file_request(session, "start over", fake)
+
+    output = capsys.readouterr().out
+    assert "portfolio.py is no longer readable" in output
+    assert fake.calls[1]["messages"][-1] == {
+        "role": "user",
+        "content": "start over",
+    }
+    # The successful fresh reply recreates the file and becomes current again.
+    assert session.current_file == "portfolio.py"
+    assert len(session.history) == 4
+
+
+def test_follow_up_with_a_different_filename_gets_one_correction(capsys, tmp_path):
+    session = make_session(tmp_path, max_model_calls=5)
+    fake = make_fake(VALID, RENAMED, FOLLOW_UP)
+
+    handle_single_file_request(session, "build it", fake)
+    handle_single_file_request(session, "make it print 2", fake)
+
+    output = capsys.readouterr().out
+    assert session.model_calls == 3
+    assert "Model reply rejected:" in output
+    assert "must keep the filename" in output
+    retry_messages = fake.calls[2]["messages"]
+    assert any(
+        message["role"] == "user"
+        and "must keep the filename" in message["content"]
+        for message in retry_messages
+    )
+    assert (tmp_path / "portfolio.py").read_text(encoding="utf-8") == "print(2)\n"
+    assert not (tmp_path / "other.py").exists()
+    assert session.current_file == "portfolio.py"
+
+
+def test_failed_follow_up_leaves_history_unchanged(capsys, tmp_path):
+    session = make_session(tmp_path, max_model_calls=5)
+    fake = make_fake(VALID, "not JSON", "still not JSON")
+
+    handle_single_file_request(session, "build it", fake)
+    history_before = [dict(message) for message in session.history]
+    handle_single_file_request(session, "change it", fake)
+
+    output = capsys.readouterr().out
+    assert "Model reply rejected again" in output
+    assert session.history == history_before
+    assert session.current_file == "portfolio.py"
+    assert (tmp_path / "portfolio.py").read_text(encoding="utf-8") == "print(1)\n"

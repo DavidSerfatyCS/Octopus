@@ -31,10 +31,18 @@ def _print_help() -> None:
     """Show the commands available in the REPL."""
     console.print(
         "Available commands:\n"
-        "  /help  Show this help\n"
-        "  /exit  End the session\n"
-        "  /quit  End the session"
+        "  /help   Show this help\n"
+        "  /reset  Forget the conversation and the current file\n"
+        "  /exit   End the session\n"
+        "  /quit   End the session"
     )
+
+
+def _reset_session(session: Session) -> None:
+    """Forget the compact history and the file being developed."""
+    session.history.clear()
+    session.current_file = None
+    console.print("[dim]Session reset.[/dim]")
 
 
 def _print_goodbye() -> None:
@@ -73,6 +81,9 @@ def run_repl(
             return
         if command == "/help":
             _print_help()
+            continue
+        if command == "/reset":
+            _reset_session(session)
             continue
 
         try:
