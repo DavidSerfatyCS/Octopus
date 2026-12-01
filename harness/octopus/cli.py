@@ -110,6 +110,7 @@ def start(
         model=effective_model,
         workspace=resolved_workspace,
         max_model_calls=call_limit,
+        settings=settings,
     )
     run_repl(session)
 

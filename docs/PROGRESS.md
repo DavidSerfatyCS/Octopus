@@ -37,9 +37,9 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
 - [ ] M1 — create a program in one file
   - [x] Task 1: package scaffold + config loading
   - [x] Task 2: Typer entry point + banner (harness tests: `pip install -e "harness[dev]"` then `pytest harness`)
-  - [ ] Task 3: REPL loop
-  - [ ] Task 4: OpenRouter client
-  - [ ] Task 5: system prompt + JSON parsing
+  - [x] Task 3: REPL loop
+  - [x] Task 4: OpenRouter client (+ FakeChatClient; no real calls until end of M1)
+  - [x] Task 5: system prompt + JSON parsing (fix: json.loads strict=False)
   - [ ] Task 6: safe write inside workspace
   - [ ] Task 7: follow-up request with history
 - [ ] M2 — diffs + whole-file vs diff comparison

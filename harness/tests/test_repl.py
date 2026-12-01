@@ -115,8 +115,12 @@ def test_help_lists_available_commands(capsys):
     assert "/quit" in output
 
 
-def test_default_handler_prints_placeholder(capsys):
+def test_default_handler_requires_session_settings(capsys):
+    # The default handler uses the real client, so it must refuse before any
+    # network call when the session has no settings.
     run_repl(make_session(), read_input=make_reader(["write a file", "/exit"]))
 
     output = capsys.readouterr().out
-    assert "Request received (model calls not implemented yet)" in output
+    assert "Request failed" in output
+    assert "settings" in output.lower()
+    assert "Goodbye." in output

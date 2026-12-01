@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from octopus import client as model_client
 from octopus.session import Session
+from octopus.single_file import handle_single_file_request
 from octopus.ui import console, print_error
 
 PROMPT = "octopus> "
@@ -16,9 +18,13 @@ def _read_input() -> str:
     return console.input(PROMPT)
 
 
-def handle_request_placeholder(session: Session, text: str) -> None:
-    """Acknowledge a request until the model client exists."""
-    console.print("Request received (model calls not implemented yet)")
+def handle_request_with_model(session: Session, text: str) -> None:
+    """Send a request through the real OpenRouter client.
+
+    Kept as a thin wrapper so ``run_repl`` has a default handler while tests
+    can still inject their own ``handle_request``.
+    """
+    handle_single_file_request(session, text, model_client)
 
 
 def _print_help() -> None:
@@ -45,7 +51,7 @@ def _error_line(exc: Exception) -> str:
 def run_repl(
     session: Session,
     read_input: Callable[[], str] = _read_input,
-    handle_request: Callable[[Session, str], None] = handle_request_placeholder,
+    handle_request: Callable[[Session, str], None] = handle_request_with_model,
 ) -> None:
     """Run the interactive loop until the user exits.
 
