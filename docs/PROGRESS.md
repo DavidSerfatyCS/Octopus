@@ -1,0 +1,45 @@
+# Octopus — progress and decisions (handoff file)
+
+Read this first in a new session. Update it at the end of every step.
+
+## Assignment
+Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
+(pages 1–4 of the PDF in the parent folder): build a Python CLI coding harness,
+7 milestones + video.
+
+## Working method
+- The developer (Amo) writes the code with a coding agent via OpenRouter, one task at a time.
+- Claude acts as a guide: explains concepts, writes ready-to-paste task prompts, validates results. Claude does not write the harness code.
+- Each task prompt follows the template in the Claude skill `octopus-assignment-guide`.
+- Screenshots / video moments are logged in `docs/VIDEO_NOTES.md`; image files go in `../video-assets/` (outside the repo).
+
+## Decisions
+- Harness name: **Octopus**. Repo: https://github.com/DavidSerfatyCS/Octopus (private, invite dk8827).
+- CLI: **Typer** (+ Rich for output). HTTP: direct calls to OpenRouter.
+- Package: `harness/` with `pyproject.toml`, console command `octopus`, installed with `pip install -e harness`.
+- M1 model output format: **JSON** `{"filename": ..., "content": ...}`.
+- Models: main `deepseek/deepseek-v4-flash`; M7 rival `qwen/qwen3-coder-30b-a3b-instruct`; backup `openai/gpt-oss-120b`; free testing `google/gemma-4-31b-it:free`. Budget: $5. Avoid `:batch` and `~latest` aliases.
+- Demo program (built by Octopus inside `demo/`): investment portfolio tracker.
+  - Inputs are local files: `portfolio.json` (stocks, crypto, deposits) and `prices.csv` (date, symbol, price). No live prices (tests run without network).
+  - Currency: USD. Rounding: 2 decimals.
+  - Pikadon (deposit): monthly compound interest, A = P(1 + r/12)^n, n = full months elapsed.
+  - Known answers: $10,000 at 4%: n=6 → $10,201.67; n=12 → $10,407.42; n=0 → $10,000.00.
+    10 AAPL @ $200 + 0.05 BTC @ $60,000 → total $5,000.00, stocks 40%, crypto 60%.
+
+## Status
+- [x] Repo cloned, base structure, .env/.env.example, AGENTS.md
+- [ ] M1 — create a program in one file
+  - [ ] Task 1: package scaffold + config loading
+  - [ ] Task 2: Typer entry point + banner
+  - [ ] Task 3: REPL loop
+  - [ ] Task 4: OpenRouter client
+  - [ ] Task 5: system prompt + JSON parsing
+  - [ ] Task 6: safe write inside workspace
+  - [ ] Task 7: follow-up request with history
+- [ ] M2 — diffs + whole-file vs diff comparison
+- [ ] M3 — native tool calls, call limit, Respan traces
+- [ ] M4 — unit tests tool, isolated test environment, repair loop
+- [ ] M5 — multi-file tools (list, read range, search)
+- [ ] M6 — embedding search vs grep
+- [ ] M7 — two-model comparison, acceptance test, own feature
+- [ ] Video
