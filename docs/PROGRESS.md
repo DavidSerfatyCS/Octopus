@@ -65,8 +65,8 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 5: real run + media (DeepSeek v4 Flash): `m3-01-low-call-limit.mp4`, `m3-02-agent-run.mp4`, `m3-03-respan-trace.png` in video-assets. Agent run added `Holdings: 3` (checked by running the program on the samples). Respan trace 867085a: 14.7 s, 3 chat spans, `tool read_file` under the first, `tool apply_diff` under the second (its 9.5 s is most likely the wait for the y/N answer). Real Respan endpoint verified. Clip contents not reviewed by Guia.
 - [ ] M4 — unit tests tool, isolated test environment, repair loop
   - Decisions: pytest; isolation = Docker container (`--network none`, no host env, disposable copy of the workspace).
-  - [ ] Task 1: `testrunner.py` + sandbox image, `octopus sandbox-build`, `octopus test`; prompt `docs/TASK_M4_1.md`
-  - [ ] Task 2: `run_tests` tool + harness-run full suite after an edit, repair loop within the call limit, test files protected, unverified states
+  - [x] Task 1: `testrunner.py` + sandbox image `octopus-sandbox:1`, `octopus sandbox-build`, `octopus test` (304 passed, 4 skipped on Windows with Docker 29.9.3, incl. 3 real container tests: pass/fail, no network + no host secret, timeout). Checked by hand: failing test shows name + message; infinite loop -> `timeout`/UNVERIFIED at 8 s; `demo/` has no tests yet -> `no_tests`; no leftover containers.
+  - [ ] Task 2: `run_tests` tool + harness-run full suite after an edit, repair loop within the call limit, test files protected, unverified states; prompt `docs/TASK_M4_2.md`
   - [ ] Task 3: REPL summary + Respan span for the test run
   - [ ] Task 4: unit tests for the demo program (Amo reviews/explains one) + a bug that makes one fail
   - [ ] Task 5: real repair run + clips

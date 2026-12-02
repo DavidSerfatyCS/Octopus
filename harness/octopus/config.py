@@ -148,3 +148,11 @@ def load_settings() -> Settings:
             "OCTOPUS_TEST_TIMEOUT_SECONDS", values, DEFAULT_TEST_TIMEOUT_SECONDS
         ),
     )
+
+
+def load_test_timeout() -> int:
+    """Read only the test timeout setting without requiring model credentials."""
+    values = _read_dotenv_values()
+    return _read_positive_int(
+        "OCTOPUS_TEST_TIMEOUT_SECONDS", values, DEFAULT_TEST_TIMEOUT_SECONDS
+    )

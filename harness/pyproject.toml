@@ -24,5 +24,8 @@ octopus = "octopus.cli:main"
 where = ["."]
 include = ["octopus*"]
 
+[tool.setuptools.package-data]
+octopus = ["sandbox/Dockerfile"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -9,10 +9,16 @@ import typer
 
 from octopus import __version__
 from octopus.compare import run_compare
-from octopus.config import ConfigError, Settings, load_settings
+from octopus.config import ConfigError, Settings, load_settings, load_test_timeout
 from octopus.repl import run_repl
 from octopus.session import Session
 from octopus.tracing import DEFAULT_ENDPOINT, send_test_trace
+from octopus.testrunner import (
+    TestReport,
+    build_sandbox,
+    print_report,
+    run_tests,
+)
 from octopus.ui import console, print_banner, print_error
 
 APP_DESCRIPTION = (
@@ -252,6 +258,52 @@ def trace_check(ctx: typer.Context) -> None:
     exit_code = _run_trace_check(settings, transport)
     if exit_code:
         raise typer.Exit(code=exit_code)
+
+
+@app.command(help="Build the Docker image used to run isolated project tests.")
+def sandbox_build() -> None:
+    """Build the pinned Octopus test sandbox image."""
+    succeeded, message = build_sandbox()
+    if succeeded:
+        console.print(message, markup=False)
+        return
+    print_error(message)
+    raise typer.Exit(code=1)
+
+
+@app.command(help="Run project tests in a disposable Docker sandbox.")
+def test(
+    workspace: Path | None = typer.Option(
+        None,
+        "--workspace",
+        "-w",
+        metavar="PATH",
+        help="Project workspace to copy into the sandbox (default: current directory).",
+    ),
+    timeout: str | None = typer.Option(
+        None,
+        "--timeout",
+        metavar="INT",
+        help="Maximum test-run time in seconds (default: OCTOPUS_TEST_TIMEOUT_SECONDS).",
+    ),
+) -> None:
+    """Run pytest in an isolated container; no model credentials are needed."""
+    try:
+        timeout_seconds = (
+            _parse_positive_int("--timeout", timeout)
+            if timeout is not None
+            else load_test_timeout()
+        )
+        assert timeout_seconds is not None
+        target_workspace = _resolve_workspace(workspace or Path.cwd())
+    except (ConfigError, ValueError) as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from None
+
+    report: TestReport = run_tests(target_workspace, timeout_seconds)
+    print_report(report)
+    if not report.verified:
+        raise typer.Exit(code=1)
 
 
 def main() -> None:
