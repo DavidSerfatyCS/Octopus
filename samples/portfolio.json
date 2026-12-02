@@ -1,0 +1,11 @@
+{
+  "stocks": [
+    {"ticker": "AAPL", "quantity": 10}
+  ],
+  "crypto": [
+    {"symbol": "BTC", "quantity": 0.05}
+  ],
+  "deposits": [
+    {"name": "Pikadon 1", "principal": 10000, "annual_rate": 0.04, "start_date": "2026-06-01"}
+  ]
+}

@@ -40,8 +40,9 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 3: REPL loop
   - [x] Task 4: OpenRouter client (+ FakeChatClient; no real calls until end of M1)
   - [x] Task 5: system prompt + JSON parsing (fix: json.loads strict=False)
-  - [ ] Task 6: safe write inside workspace
-  - [ ] Task 7: follow-up request with history
+  - [x] Task 6: safe write inside workspace
+  - [x] Task 7: follow-up request with history (108 tests pass on Linux; 3 symlink tests skip on Windows)
+  - [ ] Real run + video clips (inputs in `samples/`, expected values in `samples/EXPECTED.md`)
 - [ ] M2 — diffs + whole-file vs diff comparison
 - [ ] M3 — native tool calls, call limit, Respan traces
 - [ ] M4 — unit tests tool, isolated test environment, repair loop
