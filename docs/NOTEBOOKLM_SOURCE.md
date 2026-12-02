@@ -32,7 +32,7 @@ To demonstrate bad-patch safety deterministically without API cost, Task 4e adde
 
 Measured results for Milestone 2: at tag `m2`, the harness test suite stands at 214 passing tests and 4 skipped tests on Windows (up from 143 after Task 1, 160 after Task 2, 183 after Task 3, 185 after Task 4a, 196 after Task 4b, 202 after Task 4c, 203 after the default-wiring fix, and 213 after Task 4d). On the real `octopus compare` run with DeepSeek v4 Flash (adding a `Largest holding` line), both modes applied and passed the external check in 1 call each: whole-file used 1,125 output tokens, took 3.56 seconds, and cost $0.000334, whereas diff mode used 378 output tokens (roughly 3 times fewer), took 2.64 seconds, and cost $0.000101 (roughly 3.3 times cheaper). In `video-assets`, the combined compare and diff recording is present as `m2 compare and diff.mp4` (130 MB), while separate `m2-01-compare-table.png` and `m2-03-bad-patch.mp4` files are not seen there yet.
 
-## Milestone 3: Native Tool Calls, Call Limits, and Respan Traces (In Progress)
+## Milestone 3: Native Tool Calls, Call Limits, and Respan Traces
 
 The goal of Milestone 3 is to replace fixed single-request prompts with native OpenRouter tool calling, enforce a per-run model call limit, and send observability traces to Respan.
 
@@ -44,7 +44,7 @@ Task 3 (`b87896d`, `Wire agent mode into the REPL`) integrated the agent loop in
 
 Task 4 (`Add Respan traces for agent runs`) implemented `tracing.py`, sending one trace per agent run directly to Respan's OTLP endpoint using its own key while keeping OpenRouter calls direct. Each trace has a root `octopus agent run` span, a `chat` span per model call (recording model and tokens), and a `tool` span nested as a child of the model call that requested it, making the `model call -> tool call` chain visible in the Respan UI. Secrets and `sk-` tokens are redacted, HTTP requests have a 10-second timeout, and any trace-send failure is isolated so it never interrupts an agent run. A zero-cost `octopus trace-check` command was also added to verify the Respan key and endpoint without calling a model.
 
-Measured results for Milestone 3 so far: after Task 4, the harness test suite stands at 284 passing tests and 4 skipped tests on Windows (up from 248 after Task 1, 262 after Task 2, and 273 after Task 3). Real-endpoint verification against Respan and the real M3 runs/clips (`m3-01-low-call-limit.mp4`, `m3-02-agent-run.mp4`, and `m3-03-respan-trace.png`) are not measured or recorded yet.
+Measured results for Milestone 3: Milestone 3 is finished and tagged `m3` (`Mark M3 done`), with the harness test suite at 284 passing tests and 4 skipped tests on Windows (up from 248 after Task 1, 262 after Task 2, and 273 after Task 3). In the real DeepSeek v4 Flash agent run, Octopus added the `Holdings: 3` line to `demo/portfolio.py`, verified by running it on `samples/`. The real Respan endpoint was verified with trace `867085a` (14.7 seconds total): the first `chat` span (2.57 seconds) called `tool read_file` on `portfolio.py` (1 ms), the second `chat` span called `tool apply_diff` (9.5 seconds, which reflects the user's `y/N` confirmation wait rather than model execution time), and the final `chat` span took 1.05 seconds. Media logged in `video-assets`: `m3-01-low-call-limit.mp4`, `m3-02-agent-run.mp4`, and `m3-03-respan-trace.png`.
 
 ## Upcoming Milestones (M4–M7)
 

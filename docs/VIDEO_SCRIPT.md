@@ -60,10 +60,10 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 
 - **Required moment:** One unit test explained. Bug makes it fail -> harness runs tests, fixes, reruns. Show command, failure message sent to model, patch, pass count.
 - **Clips:**
+  - `m3-02-agent-run.mp4` — M3 complete (`m3` tag, `Mark M3 done`, **284 passed, 4 skipped** on Windows): real DeepSeek v4 Flash `/mode agent` run reading `portfolio.py`, patching it, and outputting `Holdings: 3` on `samples/`.
   - `TODO: record m4_repair_loop.mp4` — run Octopus on a buggy function with a unit test, show the test command, the failure message sent back to the model, the generated patch, and the final passing test count.
 - **What is on screen:**
-  - M3 Task 1–4 foundation (`39bdbec`, `b130620`, `b87896d`, `Add Respan traces for agent runs`, **284 passed, 4 skipped** on Windows): `tools.py` exposes `read_file` and `apply_diff` with strict validation, workspace-only paths, secrets/`.git`/`.venv` refused, 20,000-char read cap, per-run SHA-256 "read first" stale check, user confirmation, and all-or-nothing patching; `agent.py` runs the tool loop; REPL `/mode agent` runs with the request alone, `/edits ask|auto` (or `--auto-edits`) toggles `[y/N]` approval vs automatic workspace-only edits (`octopus[agent]>` / `octopus[agent:auto]>`), and Ctrl+C cancels a run without exiting the session.
-  - `TODO: record m3-02-agent-run.mp4` — M3 agent run clip.
+  - M3 Task 1–4 (`39bdbec`, `b130620`, `b87896d`, `Add Respan traces for agent runs`, tagged `m3`, **284 passed, 4 skipped** on Windows): `tools.py` exposes `read_file` and `apply_diff` with strict validation, workspace-only paths, secrets/`.git`/`.venv` refused, 20,000-char read cap, per-run SHA-256 "read first" stale check, user confirmation, and all-or-nothing patching; `agent.py` runs the tool loop; REPL `/mode agent` runs with the request alone, `/edits ask|auto` (or `--auto-edits`) toggles `[y/N]` approval vs automatic workspace-only edits (`octopus[agent]>` / `octopus[agent:auto]>`), and Ctrl+C cancels a run without exiting the session.
   - `TODO`: fill in test-runner + repair-loop screen flow after M4 (isolated test runner + repair loop) is built.
 - **Narration (~30s):**
   > "TODO: draft narration once M3 and M4 are implemented."
@@ -77,15 +77,16 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 
 - **Required moment:** Multi-file request: Respan trace, a search result the model used, changes in both files, run the program.
 - **Clips:**
-  - `TODO: record m3-03-respan-trace.png` — Respan UI screenshot showing `octopus agent run` -> `chat` span -> child `tool` span (model call -> tool call).
+  - `m3-03-respan-trace.png` — Respan Tree view screenshot for trace `867085a` showing `octopus agent run` -> `chat` spans -> child `tool read_file` and `tool apply_diff` spans.
   - `TODO: record m5_multifile_respan.mp4` — show Respan trace, tool search result used by the model, edits across multiple files, and running the updated program.
 - **What is on screen:**
-  - M3 Task 4 (`Add Respan traces for agent runs`): each agent run sends one trace straight to Respan's OTLP endpoint with its own key (OpenRouter stays direct): root span `octopus agent run`, a `chat` span per model call (model, tokens), and a `tool` span as child of the requesting model call, with secrets/`sk-` tokens redacted, 10 s timeout, and a failed send never stopping the run. Free `octopus trace-check` verifies key + endpoint without a model call (not yet verified against the real Respan endpoint).
+  - M3 Task 4 (`Add Respan traces for agent runs`, verified against the real Respan endpoint): each agent run sends one trace straight to Respan's OTLP endpoint with its own key (OpenRouter stays direct): root span `octopus agent run`, a `chat` span per model call (model, tokens), and a `tool` span as child of the requesting model call, with secrets/`sk-` tokens redacted, 10 s timeout, and a failed send never stopping the run. Free `octopus trace-check` verifies key + endpoint without a model call.
   - `TODO`: fill in multi-file search/edits after M5 (multi-file tools) is built.
 - **Narration (~30s):**
-  > "TODO: draft narration once M3 and M5 are implemented."
+  > "TODO: draft narration once M5 is implemented (include M3 Respan trace `867085a`: 14.7 s total, first `chat` 2.57 s -> `tool read_file` 1 ms, second `chat` -> `tool apply_diff`, final `chat` 1.05 s; note the 9.5 s on `apply_diff` is the user's `y/N` confirmation wait, not model time)."
 - **Key numbers to say out loud:**
-  - `TODO`: files searched/edited, Respan trace latency/tokens, program output.
+  - Real Respan trace `867085a`: **14.7 s** total; first `chat` **2.57 s** -> `tool read_file` (`portfolio.py`, **1 ms**); second `chat` -> `tool apply_diff` **9.5 s** (includes user `y/N` confirmation wait—do not present as model time); final `chat` **1.05 s**.
+  - `TODO`: files searched/edited and program output after M5 is built.
 
 ---
 
@@ -108,7 +109,7 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 - **Required moment:** Acceptance test explained, two model rows, which version you'd use and why. Stop at low call limit (count + reason visible). Own feature on a real task.
 - **Clips:**
   - `TODO: record m7_acceptance_and_models.mp4` — acceptance test + two-model comparison (`deepseek/deepseek-v4-flash` vs `qwen/qwen3-coder-30b-a3b-instruct`).
-  - `TODO: record m3-01-low-call-limit.mp4` (and/or `m7_call_limit.mp4`) — `--max-calls` stop with count and reason visible.
+  - `m3-01-low-call-limit.mp4` — `--max-calls 2` stop with count and reason visible.
   - `TODO: record m7_own_feature.mp4` — own feature demonstrated on a real task.
 - **What is on screen:**
   - Low call-limit stop (built in M3 Task 2–3 `agent.py`/`repl.py`, `b130620`, `b87896d`): in `/mode agent`, `--max-calls` applies per agent run, stops BEFORE executing tools requested on the last allowed call (never makes call `limit + 1`), prints one line per tool call, then `Limit: N | Calls: k | Stopped: finished|call limit reached|model error: ...` and `Tokens in/out | Elapsed | Cost`. Also shows the `/edits ask|auto` (`octopus[agent]>` vs `octopus[agent:auto]>`) choice.
