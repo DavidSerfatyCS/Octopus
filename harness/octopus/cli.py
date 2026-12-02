@@ -7,7 +7,8 @@ from pathlib import Path
 import typer
 
 from octopus import __version__
-from octopus.config import ConfigError, load_settings
+from octopus.compare import run_compare
+from octopus.config import ConfigError, Settings, load_settings
 from octopus.repl import run_repl
 from octopus.session import Session
 from octopus.ui import console, print_banner, print_error
@@ -17,8 +18,28 @@ APP_DESCRIPTION = (
     "and lets the model inspect and edit files inside one workspace folder."
 )
 
+
+class OctopusGroup(typer.core.TyperGroup):
+    """Keep bare ``octopus`` and its options running ``start`` as before.
+
+    Before ``compare`` existed, Typer had one command and treated its options
+    as the app's own. With two commands, anything that is not a command name
+    (or ``--help``) is forwarded to ``start``, so ``octopus -w demo`` and
+    ``octopus --version`` keep working exactly as today.
+    """
+
+    def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:
+        arguments = list(args)
+        if not arguments:
+            arguments = ["start"]
+        elif arguments[0] not in self.commands and arguments[0] != "--help":
+            arguments = ["start", *arguments]
+        return super().parse_args(ctx, arguments)
+
+
 app = typer.Typer(
     add_completion=False,
+    cls=OctopusGroup,
     help=APP_DESCRIPTION,
     pretty_exceptions_enable=False,
 )
@@ -52,6 +73,21 @@ def _parse_positive_int(name: str, value: str | None) -> int | None:
     if number <= 0:
         raise ValueError(f"{name} must be a positive integer, got {number}.")
     return number
+
+
+def _effective_model(model: str | None, settings: Settings) -> str:
+    """Return the model to use, rejecting an explicitly empty one."""
+    effective = model if model is not None else settings.default_model
+    effective = effective.strip()
+    if not effective:
+        raise ValueError("--model must not be empty.")
+    return effective
+
+
+def _effective_call_limit(max_calls: str | None, settings: Settings) -> int:
+    """Return ``--max-calls`` or the configured default, both positive."""
+    call_limit = _parse_positive_int("--max-calls", max_calls)
+    return call_limit if call_limit is not None else settings.max_model_calls
 
 
 @app.command(help=APP_DESCRIPTION)
@@ -89,14 +125,8 @@ def start(
         settings = load_settings()
         workspace_path = workspace if workspace is not None else Path.cwd()
         resolved_workspace = _resolve_workspace(workspace_path)
-        call_limit = _parse_positive_int("--max-calls", max_calls)
-        if call_limit is None:
-            call_limit = settings.max_model_calls
-
-        effective_model = model if model is not None else settings.default_model
-        effective_model = effective_model.strip()
-        if not effective_model:
-            raise ValueError("--model must not be empty.")
+        call_limit = _effective_call_limit(max_calls, settings)
+        effective_model = _effective_model(model, settings)
 
         print_banner(effective_model, resolved_workspace, call_limit)
     except KeyboardInterrupt:
@@ -113,6 +143,74 @@ def start(
         settings=settings,
     )
     run_repl(session)
+
+
+@app.command(
+    help="Apply one request with whole-file and diff edits on two copies "
+    "and compare the results."
+)
+def compare(
+    request: str = typer.Argument(
+        ...,
+        metavar="REQUEST",
+        help="Change request sent to the model.",
+    ),
+    file: str = typer.Option(
+        ...,
+        "--file",
+        "-f",
+        metavar="PATH",
+        help="File inside the workspace to change.",
+    ),
+    check: Path = typer.Option(
+        ...,
+        "--check",
+        metavar="SCRIPT",
+        help="Python check script kept outside the workspace; exit 0 means pass.",
+    ),
+    workspace: Path | None = typer.Option(
+        None,
+        "--workspace",
+        "-w",
+        metavar="PATH",
+        help="Folder copied for each mode (default: current directory).",
+    ),
+    model: str | None = typer.Option(
+        None,
+        "--model",
+        "-m",
+        metavar="MODEL_ID",
+        help="Model ID to use (default: the configured OCTOPUS_MODEL).",
+    ),
+    max_calls: str | None = typer.Option(
+        None,
+        "--max-calls",
+        metavar="INT",
+        help="Maximum number of model calls per mode, as a positive integer.",
+    ),
+) -> None:
+    """Run both edit modes on separate copies and print one table."""
+    try:
+        settings = load_settings()
+        workspace_path = workspace if workspace is not None else Path.cwd()
+        resolved_workspace = _resolve_workspace(workspace_path)
+        call_limit = _effective_call_limit(max_calls, settings)
+        effective_model = _effective_model(model, settings)
+        run_compare(
+            settings=settings,
+            workspace=resolved_workspace,
+            file=file,
+            check=check,
+            request=request,
+            model=effective_model,
+            max_calls=call_limit,
+        )
+    except KeyboardInterrupt:
+        console.print()
+        raise typer.Exit(code=130) from None
+    except (ConfigError, ValueError) as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from None
 
 
 def main() -> None:

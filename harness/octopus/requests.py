@@ -83,7 +83,7 @@ def call_model(
     return client.chat(settings, session.model, messages)
 
 
-def _optional_sum(results: Sequence[ChatResult], attribute: str) -> int | None:
+def optional_sum(results: Sequence[ChatResult], attribute: str) -> int | None:
     """Sum a token count across calls, or report it unavailable if one is missing."""
     values = [getattr(result, attribute) for result in results]
     if not values or any(value is None for value in values):
@@ -91,7 +91,7 @@ def _optional_sum(results: Sequence[ChatResult], attribute: str) -> int | None:
     return sum(values)
 
 
-def _optional_cost(results: Sequence[ChatResult]) -> float | None:
+def optional_cost(results: Sequence[ChatResult]) -> float | None:
     """Sum cost across calls, or report it unavailable if one is missing."""
     values = [result.cost_usd for result in results]
     if not values or any(value is None for value in values):
@@ -99,23 +99,30 @@ def _optional_cost(results: Sequence[ChatResult]) -> float | None:
     return sum(values)
 
 
-def _format_count(value: int | None) -> str:
+def format_count(value: int | None) -> str:
+    """Show a count, or ``unavailable`` when it could not be measured."""
     return UNAVAILABLE if value is None else str(value)
 
 
-def _format_cost(value: float | None) -> str:
+def format_cost(value: float | None) -> str:
+    """Show a cost in dollars, or ``unavailable`` when it could not be measured."""
     return UNAVAILABLE if value is None else f"${value:.6f}"
+
+
+def format_elapsed(value: float) -> str:
+    """Show an elapsed time in seconds with two decimals."""
+    return f"{value:.2f} s"
 
 
 def print_measurements(results: Sequence[ChatResult]) -> None:
     """Print one line with tokens, elapsed time and cost for this request."""
-    tokens_in = _optional_sum(results, "prompt_tokens")
-    tokens_out = _optional_sum(results, "completion_tokens")
-    cost = _optional_cost(results)
+    tokens_in = optional_sum(results, "prompt_tokens")
+    tokens_out = optional_sum(results, "completion_tokens")
+    cost = optional_cost(results)
     elapsed = sum(result.elapsed_seconds for result in results)
     line = (
-        f"Tokens in/out: {_format_count(tokens_in)}/{_format_count(tokens_out)}"
-        f" | Elapsed: {elapsed:.2f} s"
-        f" | Cost: {_format_cost(cost)}"
+        f"Tokens in/out: {format_count(tokens_in)}/{format_count(tokens_out)}"
+        f" | Elapsed: {format_elapsed(elapsed)}"
+        f" | Cost: {format_cost(cost)}"
     )
     console.print(line, markup=False, highlight=False, soft_wrap=True)
