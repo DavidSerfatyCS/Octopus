@@ -8,7 +8,9 @@ from rich.console import Console
 from typer.testing import CliRunner
 
 from octopus import __version__, ui
+import octopus.cli as cli
 from octopus.cli import app
+from octopus.config import Settings
 
 runner = CliRunner()
 
@@ -23,6 +25,36 @@ def test_version():
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
     assert __version__ in result.output
+
+
+def test_auto_edits_option_sets_the_new_session_flag(monkeypatch, tmp_path):
+    settings = Settings(
+        openrouter_api_key="not-used-by-test",
+        openrouter_base_url="https://openrouter.invalid/api/v1",
+        respan_api_key=None,
+        default_model="test/model",
+        max_model_calls=7,
+        test_timeout_seconds=5,
+    )
+    sessions = []
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    monkeypatch.setattr(cli, "run_repl", lambda session: sessions.append(session))
+
+    result = runner.invoke(app, ["start", "-w", str(tmp_path), "--auto-edits"])
+
+    assert result.exit_code == 0
+    assert len(sessions) == 1
+    assert sessions[0].auto_edits is True
+
+
+def test_start_max_calls_help_explains_agent_run_scope():
+    result = runner.invoke(app, ["start", "--help"])
+    output = " ".join(result.output.replace("\\n", " ").split())
+
+    assert result.exit_code == 0
+    assert "per agent run" in output
+    assert "in agent mode" in output
+    assert "per session otherwise" in output
 
 
 def test_banner_shows_model_workspace_and_limit(tmp_path):

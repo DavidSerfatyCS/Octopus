@@ -2,18 +2,63 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
 
 import octopus.repl as repl
+from octopus.client import ChatResult
+from octopus.config import Settings
+from octopus.fake_client import FakeChatClient
 from octopus.repl import _parse_confirmation, _terminal_confirm, run_repl
 from octopus.session import Session
 
 
 def make_session(workspace: Path = Path(".")) -> Session:
     return Session(model="test/model", workspace=workspace, max_model_calls=3)
+
+
+def make_agent_session(workspace: Path) -> Session:
+    session = make_session(workspace)
+    session.settings = Settings(
+        openrouter_api_key="not-used-by-fake-client",
+        openrouter_base_url="https://openrouter.invalid/api/v1",
+        respan_api_key=None,
+        default_model="test/model",
+        max_model_calls=5,
+        test_timeout_seconds=5,
+    )
+    session.edit_mode = "agent"
+    return session
+
+
+def agent_tool_results() -> list[ChatResult]:
+    read_call = {
+        "id": "read_1",
+        "type": "function",
+        "function": {"name": "read_file", "arguments": '{"path": "story.txt"}'},
+    }
+    diff = (
+        "--- a/story.txt\n+++ b/story.txt\n@@ -1 +1 @@\n"
+        "-before\n+after\n"
+    )
+    apply_call = {
+        "id": "apply_1",
+        "type": "function",
+        "function": {
+            "name": "apply_diff",
+            "arguments": '{"path": "story.txt", "diff": '
+            + json.dumps(diff)
+            + "}",
+        },
+    }
+    return [
+        ChatResult(content=None, tool_calls=[read_call]),
+        ChatResult(content=None, tool_calls=[apply_call]),
+        ChatResult(content="Done.", tool_calls=[]),
+    ]
 
 
 def make_reader(items: Iterable[str | BaseException]):
@@ -196,6 +241,7 @@ def test_reset_clears_history_and_current_file(capsys):
     ]
     session.current_file = "portfolio.py"
     session.edit_mode = "diff"
+    session.auto_edits = True
     calls: list[str] = []
 
     run_repl(
@@ -208,6 +254,7 @@ def test_reset_clears_history_and_current_file(capsys):
     assert session.history == []
     assert session.current_file is None
     assert session.edit_mode == "whole"
+    assert session.auto_edits is False
     assert calls == []
     assert "Session reset." in output
 
@@ -332,7 +379,67 @@ def test_mode_with_a_bad_argument_shows_usage(capsys):
 
     output = capsys.readouterr().out
     assert session.edit_mode == "whole"
-    assert "Usage: /mode whole|diff [file]" in output
+    assert "Usage: /mode whole|diff [file]|agent" in output
+
+
+def test_mode_agent_sets_mode_and_reports_edit_setting(capsys):
+    session = make_session()
+
+    run_repl(
+        session,
+        read_input=make_reader(["/mode agent", "/mode", "/exit"]),
+        handle_request=lambda session, text: None,
+    )
+
+    output = capsys.readouterr().out
+    assert session.edit_mode == "agent"
+    assert "Mode: agent, edits: ask" in output
+
+
+def test_mode_agent_rejects_a_file_argument(capsys):
+    session = make_session()
+
+    run_repl(
+        session,
+        read_input=make_reader(["/mode agent story.py", "/exit"]),
+        handle_request=lambda session, text: None,
+    )
+
+    output = capsys.readouterr().out
+    assert session.edit_mode == "whole"
+    assert "Usage: /mode whole|diff [file]|agent" in output
+
+
+def test_edits_command_shows_sets_and_rejects_invalid_modes(capsys):
+    session = make_session()
+
+    run_repl(
+        session,
+        read_input=make_reader(
+            ["/edits", "/edits auto", "/edits", "/edits ask", "/edits maybe", "/exit"]
+        ),
+        handle_request=lambda session, text: None,
+    )
+
+    output = " ".join(capsys.readouterr().out.split())
+    assert session.auto_edits is False
+    assert "Edits: ask" in output
+    assert "Edits: auto" in output
+    assert "patches are applied without asking" in output
+    assert "inside the workspace only" in output
+    assert "Usage: /edits ask|auto" in output
+
+
+def test_help_lists_agent_mode_and_edits_command(capsys):
+    run_repl(
+        make_session(),
+        read_input=make_reader(["/help", "/exit"]),
+        handle_request=lambda session, text: None,
+    )
+
+    output = " ".join(capsys.readouterr().out.split())
+    assert "/mode whole|diff [file]|agent" in output
+    assert "/edits ask|auto" in output
 
 
 def test_requests_dispatch_on_the_edit_mode(monkeypatch, tmp_path):
@@ -421,6 +528,117 @@ def test_prompt_follows_the_edit_mode(monkeypatch):
     run_repl(session)
 
     assert prompts == ["octopus> ", "octopus[diff]> "]
+
+
+def test_agent_prompt_shows_auto_edit_state(monkeypatch):
+    session = make_session()
+    session.edit_mode = "agent"
+    prompts: list[str] = []
+
+    def fake_input(prompt: str = "", **kwargs) -> str:
+        prompts.append(prompt)
+        raise EOFError
+
+    monkeypatch.setattr(repl.console, "input", fake_input)
+    run_repl(session)
+    session.auto_edits = True
+    run_repl(session)
+
+    assert prompts == ["octopus[agent]> ", "octopus[agent:auto]> "]
+
+
+def test_agent_handler_asks_and_applies_or_declines_patches(
+    monkeypatch, tmp_path, capsys
+):
+    target = tmp_path / "story.txt"
+    target.write_bytes(b"before\n")
+    session = make_agent_session(tmp_path)
+    answers = iter(["y", "n"])
+    prompts: list[str] = []
+
+    def answer(prompt="", **kwargs):
+        prompts.append(prompt)
+        return next(answers)
+
+    monkeypatch.setattr(
+        repl.console,
+        "input",
+        answer,
+    )
+
+    monkeypatch.setattr(repl, "model_client", FakeChatClient(agent_tool_results()))
+    repl.handle_request_with_model(session, "change it")
+    assert target.read_bytes() == b"after\n"
+
+    target.write_bytes(b"before\n")
+    monkeypatch.setattr(repl, "model_client", FakeChatClient(agent_tool_results()))
+    repl.handle_request_with_model(session, "change it")
+
+    assert target.read_bytes() == b"before\n"
+    output = capsys.readouterr().out
+    assert prompts == [
+        "Apply this patch to story.txt? [y/N] ",
+        "Apply this patch to story.txt? [y/N] ",
+    ]
+    assert "DECLINED" in output
+    assert "Limit: 3 | Calls: 3 | Stopped: finished" in output
+
+
+def test_agent_auto_edits_applies_without_terminal_confirmation(
+    monkeypatch, tmp_path, capsys
+):
+    target = tmp_path / "story.txt"
+    target.write_bytes(b"before\n")
+    session = make_agent_session(tmp_path)
+    session.auto_edits = True
+    monkeypatch.setattr(repl, "model_client", FakeChatClient(agent_tool_results()))
+
+    def fail_if_prompted(*_args, **_kwargs):
+        raise AssertionError("auto edits must not ask for confirmation")
+
+    monkeypatch.setattr(repl.console, "input", fail_if_prompted)
+    repl.handle_request_with_model(session, "change it")
+
+    assert target.read_bytes() == b"after\n"
+    output = capsys.readouterr().out
+    assert "Apply this patch to story.txt? [y/N]" not in output
+    assert "Limit: 3 | Calls: 3 | Stopped: finished" in output
+
+
+def test_agent_mode_missing_settings_uses_repl_error_line(tmp_path, capsys):
+    session = make_session(tmp_path)
+    session.edit_mode = "agent"
+
+    run_repl(
+        session,
+        read_input=make_reader(["do something", "/exit"]),
+    )
+
+    output = capsys.readouterr().out
+    assert "Request failed: Session settings are missing" in output
+    assert "Goodbye." in output
+
+
+def test_ctrl_c_during_agent_request_keeps_repl_session_alive(capsys):
+    session = make_session()
+    session.edit_mode = "agent"
+    requests: list[str] = []
+
+    def handler(_session: Session, text: str) -> None:
+        requests.append(text)
+        if text == "interrupt":
+            raise KeyboardInterrupt
+
+    run_repl(
+        session,
+        read_input=make_reader(["interrupt", "continue", "/exit"]),
+        handle_request=handler,
+    )
+
+    output = capsys.readouterr().out
+    assert requests == ["interrupt", "continue"]
+    assert "Agent run cancelled; session remains active." in output
+    assert "Goodbye." in output
 
 
 def test_default_handler_requires_session_settings(capsys):

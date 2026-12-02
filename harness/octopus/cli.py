@@ -110,7 +110,15 @@ def start(
         None,
         "--max-calls",
         metavar="INT",
-        help="Maximum number of model calls, as a positive integer.",
+        help=(
+            "Maximum number of model calls per agent run in agent mode and per "
+            "session otherwise, as a positive integer."
+        ),
+    ),
+    auto_edits: bool = typer.Option(
+        False,
+        "--auto-edits",
+        help="Apply agent patches without asking (inside the workspace only).",
     ),
     version: bool = typer.Option(
         False,
@@ -141,6 +149,7 @@ def start(
         workspace=resolved_workspace,
         max_model_calls=call_limit,
         settings=settings,
+        auto_edits=auto_edits,
     )
     run_repl(session)
 

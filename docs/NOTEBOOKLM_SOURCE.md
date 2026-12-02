@@ -38,7 +38,9 @@ The goal of Milestone 3 is to replace fixed single-request prompts with native O
 
 Task 1 (`39bdbec`) implemented `tools.py`, giving the model two native tools through the OpenRouter API: `read_file` and `apply_diff`. To keep tool execution safe and deterministic, the harness validates tool arguments strictly, restricts all paths to the workspace, refuses access to secrets, `.git`, and `.venv`, caps `read_file` output at 20,000 characters, tracks a per-run SHA-256 hash of what the model has read to enforce a "read first" and stale-file check, requires user confirmation before applying edits, and applies patches all-or-nothing, returning each tool result with its matching call ID.
 
-Measured results for Milestone 3 so far: after Task 1, the harness test suite stands at 248 passing tests and 4 skipped tests on Windows. Task 2 (the agent loop with a per-run call limit reporting limit, calls, and stop reason) and Respan trace integration are upcoming and not measured yet.
+Task 2 (`b130620`, `Add tool-using agent loop`) implemented `agent.py` to run the tool-calling loop. It passes `read_file` and `apply_diff` to the model, executes each requested tool call and returns its result with the matching `tool_call_id`, and enforces a strict per-run model-call limit: if the model still requests tool calls on the last allowed call, the loop stops before executing them so it never makes call `limit + 1`. Each run prints one line per tool call followed by `Limit: N | Calls: k | Stopped: finished|call limit reached|model error: ...` and `Tokens in/out | Elapsed | Cost` (showing `unavailable` when any metric is missing). An observer hook is also wired in `agent.py` for Respan trace reporting in Task 4.
+
+Measured results for Milestone 3 so far: after Task 2, the harness test suite stands at 262 passing tests and 4 skipped tests on Windows (up from 248 after Task 1). Task 3 (`/mode agent` in the REPL with approve-each versus `/edits auto`) and Task 4 (Respan trace integration) are upcoming and not measured yet.
 
 ## Upcoming Milestones (M4–M7)
 

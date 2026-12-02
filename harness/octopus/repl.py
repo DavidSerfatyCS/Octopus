@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from octopus import client as model_client
+from octopus.agent import run_agent
 from octopus.diff_edit import handle_diff_request
 from octopus.session import Session
 from octopus.single_file import handle_single_file_request
@@ -13,6 +14,8 @@ from octopus.workspace import WorkspaceError, resolve_in_workspace
 
 PROMPT = "octopus> "
 DIFF_PROMPT = "octopus[diff]> "
+AGENT_PROMPT = "octopus[agent]> "
+AGENT_AUTO_PROMPT = "octopus[agent:auto]> "
 BLOCK_DELIMITER = '"""'
 EXIT_COMMANDS = frozenset({"/exit", "/quit", "exit", "quit"})
 PREVIEW_MODES = frozenset({"full", "short"})
@@ -21,6 +24,8 @@ CONFIRM_YES = frozenset({"y", "yes"})
 
 def _prompt_for(session: Session) -> str:
     """Return the REPL prompt that matches the session's edit mode."""
+    if session.edit_mode == "agent":
+        return AGENT_AUTO_PROMPT if session.auto_edits else AGENT_PROMPT
     return DIFF_PROMPT if session.edit_mode == "diff" else PROMPT
 
 
@@ -66,10 +71,20 @@ def _terminal_confirm(prompt: str) -> bool:
 def handle_request_with_model(session: Session, text: str) -> None:
     """Send a request through the real OpenRouter client.
 
-    The session's edit mode picks the handler: whole-file JSON or a unified
-    diff for the current file. Kept as a thin wrapper so ``run_repl`` has a
-    default handler while tests can still inject their own ``handle_request``.
+    The session's edit mode picks the handler: whole-file JSON, a unified diff
+    for the current file, or the tool-using agent. Kept as a thin wrapper so
+    ``run_repl`` has a default handler while tests can still inject their own.
     """
+    if session.edit_mode == "agent":
+        confirm = (lambda _prompt: True) if session.auto_edits else _terminal_confirm
+        run_agent(
+            session,
+            text,
+            model_client,
+            confirm=confirm,
+            limit=session.max_model_calls,
+        )
+        return
     if session.edit_mode == "diff":
         handle_diff_request(session, text, model_client, _terminal_confirm)
         return
@@ -82,7 +97,8 @@ def _print_help() -> None:
         "Available commands:\n"
         "  /help            Show this help\n"
         "  /reset           Forget the conversation and the current file\n"
-        "  /mode whole|diff [file]  Show or switch the edit mode\n"
+        "  /mode whole|diff [file]|agent  Show or switch the edit mode\n"
+        "  /edits ask|auto  Ask before patches or apply them automatically\n"
         "  /preview full    Show the whole proposed file in the preview\n"
         "  /preview short   Show only the first 30 lines (default)\n"
         "  /exit            End the session\n"
@@ -91,7 +107,9 @@ def _print_help() -> None:
         "Multi-line requests:\n"
         '  Type a line with only """ to start a block, write the request,\n'
         '  then a line with only """ to send it as one request.\n'
-        "  Ctrl+C inside a block cancels the block, not the session."
+        "  Ctrl+C inside a block cancels the block, not the session.",
+        markup=False,
+        highlight=False,
     )
 
 
@@ -105,10 +123,16 @@ def _set_preview_mode(session: Session, argument: str) -> None:
 
 
 def _set_edit_mode(session: Session, argument: str) -> None:
-    """Show the edit mode, or switch it to whole/diff for one file."""
+    """Show the edit mode, or switch it to whole/diff/agent."""
     if not argument:
-        filename = session.current_file or "none"
-        console.print(f"[dim]Mode: {session.edit_mode}, file: {filename}[/dim]")
+        edits = "auto" if session.auto_edits else "ask"
+        if session.edit_mode == "agent":
+            console.print(f"[dim]Mode: agent, edits: {edits}[/dim]")
+        else:
+            filename = session.current_file or "none"
+            console.print(
+                f"[dim]Mode: {session.edit_mode}, file: {filename}, edits: {edits}[/dim]"
+            )
         return
 
     parts = argument.split(maxsplit=1)
@@ -118,6 +142,11 @@ def _set_edit_mode(session: Session, argument: str) -> None:
     if mode == "whole" and filename is None:
         session.edit_mode = "whole"
         console.print("[dim]Edit mode: whole.[/dim]")
+        return
+
+    if mode == "agent" and filename is None:
+        session.edit_mode = "agent"
+        console.print("[dim]Edit mode: agent.[/dim]")
         return
 
     if mode == "diff":
@@ -139,7 +168,27 @@ def _set_edit_mode(session: Session, argument: str) -> None:
         console.print(f"[dim]Edit mode: diff ({target}).[/dim]")
         return
 
-    print_error("Usage: /mode whole|diff [file]")
+    print_error("Usage: /mode whole|diff [file]|agent")
+
+
+def _set_auto_edits(session: Session, argument: str) -> None:
+    """Show or set whether agent edits ask for confirmation."""
+    if not argument:
+        value = "auto" if session.auto_edits else "ask"
+        console.print(f"[dim]Edits: {value}[/dim]")
+        return
+    mode = argument.lower()
+    if mode == "ask":
+        session.auto_edits = False
+        console.print("[dim]Edits: ask.[/dim]")
+    elif mode == "auto":
+        session.auto_edits = True
+        console.print(
+            "[dim]Auto edits enabled: patches are applied without asking, "
+            "inside the workspace only.[/dim]"
+        )
+    else:
+        print_error("Usage: /edits ask|auto")
 
 
 def _reset_session(session: Session) -> None:
@@ -147,6 +196,7 @@ def _reset_session(session: Session) -> None:
     session.history.clear()
     session.current_file = None
     session.edit_mode = "whole"
+    session.auto_edits = False
     console.print("[dim]Session reset.[/dim]")
 
 
@@ -206,6 +256,9 @@ def run_repl(
             if command == "/mode" or command.startswith("/mode "):
                 _set_edit_mode(session, stripped[len("/mode") :].strip())
                 continue
+            if command == "/edits" or command.startswith("/edits "):
+                _set_auto_edits(session, stripped[len("/edits") :].strip())
+                continue
             if command == "/preview" or command.startswith("/preview "):
                 _set_preview_mode(session, command[len("/preview") :].strip())
                 continue
@@ -215,5 +268,9 @@ def run_repl(
 
         try:
             handle_request(session, text)
+        except KeyboardInterrupt:
+            if session.edit_mode != "agent":
+                raise
+            console.print("[dim]Agent run cancelled; session remains active.[/dim]")
         except Exception as exc:  # A bad request must not end the session.
             print_error(_error_line(exc))
