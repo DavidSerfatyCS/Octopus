@@ -62,12 +62,13 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 - **Clips:**
   - `TODO: record m4_repair_loop.mp4` — run Octopus on a buggy function with a unit test, show the test command, the failure message sent back to the model, the generated patch, and the final passing test count.
 - **What is on screen:**
-  - M3 Task 1–3 foundation (`39bdbec`, `b130620`, `b87896d`, **273 passed, 4 skipped** on Windows): `tools.py` exposes `read_file` and `apply_diff` with strict validation, workspace-only paths, secrets/`.git`/`.venv` refused, 20,000-char read cap, per-run SHA-256 "read first" stale check, user confirmation, and all-or-nothing patching; `agent.py` runs the tool loop; REPL `/mode agent` runs with the request alone, `/edits ask|auto` (or `--auto-edits`) toggles `[y/N]` approval vs automatic workspace-only edits (`octopus[agent]>` / `octopus[agent:auto]>`), and Ctrl+C cancels a run without exiting the session.
-  - `TODO`: fill in test-runner + repair-loop screen flow after M3 Task 4 (Respan traces) and M4 (isolated test runner + repair loop) are built.
+  - M3 Task 1–4 foundation (`39bdbec`, `b130620`, `b87896d`, `Add Respan traces for agent runs`, **284 passed, 4 skipped** on Windows): `tools.py` exposes `read_file` and `apply_diff` with strict validation, workspace-only paths, secrets/`.git`/`.venv` refused, 20,000-char read cap, per-run SHA-256 "read first" stale check, user confirmation, and all-or-nothing patching; `agent.py` runs the tool loop; REPL `/mode agent` runs with the request alone, `/edits ask|auto` (or `--auto-edits`) toggles `[y/N]` approval vs automatic workspace-only edits (`octopus[agent]>` / `octopus[agent:auto]>`), and Ctrl+C cancels a run without exiting the session.
+  - `TODO: record m3-02-agent-run.mp4` — M3 agent run clip.
+  - `TODO`: fill in test-runner + repair-loop screen flow after M4 (isolated test runner + repair loop) is built.
 - **Narration (~30s):**
   > "TODO: draft narration once M3 and M4 are implemented."
 - **Key numbers to say out loud:**
-  - M3 Task 3 harness tests: **273 passed, 4 skipped** on Windows (20,000-char read cap, 2 native tools: `read_file`, `apply_diff`).
+  - M3 Task 4 harness tests: **284 passed, 4 skipped** on Windows (20,000-char read cap, 2 native tools: `read_file`, `apply_diff`, 10 s OTLP timeout).
   - `TODO`: test command, initial failure count, repair iterations, final pass count.
 
 ---
@@ -76,10 +77,11 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 
 - **Required moment:** Multi-file request: Respan trace, a search result the model used, changes in both files, run the program.
 - **Clips:**
+  - `TODO: record m3-03-respan-trace.png` — Respan UI screenshot showing `octopus agent run` -> `chat` span -> child `tool` span (model call -> tool call).
   - `TODO: record m5_multifile_respan.mp4` — show Respan trace, tool search result used by the model, edits across multiple files, and running the updated program.
 - **What is on screen:**
-  - M3 Task 2 (`b130620`) provides the observer hook in `agent.py` ready for Respan trace integration (M3 Task 4).
-  - `TODO`: fill in after M3 Task 4 (Respan traces) and M5 (multi-file tools) are built.
+  - M3 Task 4 (`Add Respan traces for agent runs`): each agent run sends one trace straight to Respan's OTLP endpoint with its own key (OpenRouter stays direct): root span `octopus agent run`, a `chat` span per model call (model, tokens), and a `tool` span as child of the requesting model call, with secrets/`sk-` tokens redacted, 10 s timeout, and a failed send never stopping the run. Free `octopus trace-check` verifies key + endpoint without a model call (not yet verified against the real Respan endpoint).
+  - `TODO`: fill in multi-file search/edits after M5 (multi-file tools) is built.
 - **Narration (~30s):**
   > "TODO: draft narration once M3 and M5 are implemented."
 - **Key numbers to say out loud:**
@@ -106,7 +108,7 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 - **Required moment:** Acceptance test explained, two model rows, which version you'd use and why. Stop at low call limit (count + reason visible). Own feature on a real task.
 - **Clips:**
   - `TODO: record m7_acceptance_and_models.mp4` — acceptance test + two-model comparison (`deepseek/deepseek-v4-flash` vs `qwen/qwen3-coder-30b-a3b-instruct`).
-  - `TODO: record m7_call_limit.mp4` — `--max-calls` stop with count and reason visible.
+  - `TODO: record m3-01-low-call-limit.mp4` (and/or `m7_call_limit.mp4`) — `--max-calls` stop with count and reason visible.
   - `TODO: record m7_own_feature.mp4` — own feature demonstrated on a real task.
 - **What is on screen:**
   - Low call-limit stop (built in M3 Task 2–3 `agent.py`/`repl.py`, `b130620`, `b87896d`): in `/mode agent`, `--max-calls` applies per agent run, stops BEFORE executing tools requested on the last allowed call (never makes call `limit + 1`), prints one line per tool call, then `Limit: N | Calls: k | Stopped: finished|call limit reached|model error: ...` and `Tokens in/out | Elapsed | Cost`. Also shows the `/edits ask|auto` (`octopus[agent]>` vs `octopus[agent:auto]>`) choice.
