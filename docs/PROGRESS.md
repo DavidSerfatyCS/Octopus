@@ -51,8 +51,8 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 3: REPL `/mode whole|diff [file]`, y/N confirm, prompt `octopus[diff]>`, diff prompt fixed (183 tests pass on Linux, commit 5ce13d9)
   - [x] Task 4a: shared request helpers moved to `requests.py` (`call_model`, `user_message`, `print_measurements`, `ModelClient`, `EditOutcome`); whole-file handler returns `EditOutcome` (185 passed, 4 skipped on Windows; commit b249c06)
   - [x] Task 4b: `octopus compare` — two temp copies (whole vs diff), check script outside the workspace run on each, Rich table (check, output tokens, elapsed incl. retries, cost, calls). `OctopusGroup` keeps bare `octopus` and `--version` working (196 passed, 4 skipped on Windows, commit 73554cb). Lesson: with two Typer commands, an unknown first token is forwarded to `start`.
-  - [ ] Task 4c: check script `acceptance/compare_largest_holding.py` (outside the workspace) for the real compare demo; prompt `docs/TASK_M2_4c.md`
-  - [ ] Task 5: real run + video clips (diff preview, comparison table, bad patch leaves file intact)
+  - [x] Task 4c: check script `acceptance/compare_largest_holding.py` (outside the workspace; needs the 7 old output lines + `Largest holding: Pikadon 1 $10201.67`; exit 0/1/2) + 6 tests (202 passed, 4 skipped on Windows)
+  - [ ] Task 5: real run + video clips — waiting for Amo: (a) `octopus compare` real run (m2-01), (b) diff preview in REPL (m2-02), (c) bad patch leaves file intact (m2-03, to be scripted with FakeChatClient after a/b; see `docs/VIDEO_NOTES.md`)
   - [x] Side task: banner with ASCII octopus with sunglasses (head realigned, info centered vertically)
 - [ ] M3 — native tool calls, call limit, Respan traces
 - [ ] M4 — unit tests tool, isolated test environment, repair loop
