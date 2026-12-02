@@ -1,4 +1,4 @@
-"""Model prompts for the single-file milestone."""
+"""Model prompts for the single-file and diff milestones."""
 
 from __future__ import annotations
 
@@ -26,4 +26,31 @@ CORRECTION_PROMPT = (
     "Reply again with ONLY the JSON object described in the system prompt: "
     'the keys "filename" and "content", both strings, no markdown fences, '
     "no prose."
+)
+
+DIFF_SYSTEM_PROMPT = """You are Octopus, a coding assistant that edits one existing file at a time.
+
+Reply with ONLY a unified diff for the file shown in the request, with no prose
+and no code fences:
+
+--- a/<name>
++++ b/<name>
+@@ -<start>,<count> +<start>,<count> @@
+<context line>
+-<removed line>
++<added line>
+
+Rules:
+- Use the exact file name from the request in both header lines, with the a/
+  and b/ prefixes.
+- Every @@ hunk must start and end with 3 lines of unchanged context, and the
+  counts in the header must match the lines in the hunk exactly.
+- Change only what the request asks for; never rewrite the whole file and never
+  return JSON.
+"""
+
+DIFF_CORRECTION_PROMPT = (
+    "Your previous reply was rejected: {reason}\n"
+    "Reply again with ONLY a unified diff for the same file: the --- a/ and "
+    "+++ b/ headers, then @@ hunks with correct counts, no prose, no fences."
 )

@@ -46,10 +46,10 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Extra: multi-line `"""` blocks, 30-line preview, `/preview full|short`
 - [ ] M2 — diffs + whole-file vs diff comparison
   - [x] Task 1: pure patch engine `patching.py` (all-or-nothing, exact match at stated line, else unique match; 143 tests pass on Linux, commit f125fc9)
-  - [ ] Task 1b: accept an empty line inside a hunk as a blank context line (LLMs often drop the leading space)
-  - [ ] Task 2: diff mode — prompt, reply parsing, version hash check, preview + confirm [y/N], atomic write, correction retry
-  - [ ] Task 3: REPL `/mode whole|diff`, measurements per mode
-  - [ ] Task 4: comparison command on two identical copies + test of the change (failed patch = failed edit; missing = unavailable)
+  - [x] Task 1b: accept an empty line inside a hunk as a blank context line (LLMs often drop the leading space)
+  - [x] Task 2: `diff_edit.py` — DIFF_SYSTEM_PROMPT, fence stripping, sha256 of exact bytes, preview + confirm [y/N], stale check, atomic write, one correction retry, `EditOutcome` (160 tests pass on Linux)
+  - [ ] Task 3: REPL `/mode whole|diff [file]`, y/N confirm, prompt shows mode, fix diff prompt (context lines start with a space; up to 3 lines of context)
+  - [ ] Task 4: move shared request helpers (`_call_model`, `_user_message`, `print_measurements`, `ModelClient`) to one module, whole-file handler returns `EditOutcome`, then comparison command on two identical copies + test of the change (failed patch = failed edit; missing = unavailable)
   - [ ] Task 5: real run + video clips (diff preview, comparison table, bad patch leaves file intact)
   - [x] Side task: banner with ASCII octopus with sunglasses (head realigned, info centered vertically)
 - [ ] M3 — native tool calls, call limit, Respan traces
@@ -62,7 +62,7 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
 ## Notes and lessons (for the next session)
 - Validation: Claude runs harness tests in its cloud container (Python 3.13). The device shell has Python 3.10 and slow PyPI, so stage files and test there. Always say which machine ran the tests. On Amo's Windows PC 3 symlink tests skip (no Developer Mode).
 - The model call limit currently counts per session (incl. correction retries). In M3 it must become per agent run. Dev uses OCTOPUS_MAX_MODEL_CALLS=30 in .env; demos use --max-calls.
-- current_file lives only in the session; a new session does not see the existing file. M3 read_file tool will solve it (decided not to add /open).
+- current_file lives only in the session; a new session does not see the existing file. M3 read_file tool will solve it. Exception in M2: `/mode diff <file>` picks an existing workspace file so diff mode works in a fresh session.
 - REPL: one line = one request; use a """ block for multi-line requests. Preview shows 30 lines (/preview full|short).
 - In M1 the model cannot see input files, so requests must describe the data format (first attempt failed by guessing). Good point for the video.
 - M1 whole-file measurements (DeepSeek v4 Flash, earlier attempt): ~850-1850 output tokens per request, 3-6 s, ~$0.0003-0.0005 per call. Use these as the baseline for the M2 comparison.
