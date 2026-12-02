@@ -320,3 +320,46 @@ def test_keeps_a_trailing_blank_context_line() -> None:
     )
 
     assert apply(original, diff) == "A\n\n"
+
+
+def test_accepts_a_blank_context_line_without_a_space() -> None:
+    original = "alpha\n\nbeta\n"
+    diff = (
+        f"--- a/{FILE}\n"
+        f"+++ b/{FILE}\n"
+        "@@ -1,3 +1,3 @@\n"
+        " alpha\n"
+        "\n"
+        "-beta\n"
+        "+BETA\n"
+    )
+
+    assert apply(original, diff) == "alpha\n\nBETA\n"
+
+
+def test_accepts_a_hunk_ending_with_a_blank_context_line() -> None:
+    original = "a\n\n"
+    diff = (
+        f"--- a/{FILE}\n"
+        f"+++ b/{FILE}\n"
+        "@@ -1,2 +1,2 @@\n"
+        "-a\n"
+        "+A\n"
+        "\n"
+    )
+
+    assert apply(original, diff) == "A\n\n"
+
+
+def test_rejects_an_unknown_line_prefix() -> None:
+    original = "a\nb\n"
+    diff = (
+        f"--- a/{FILE}\n"
+        f"+++ b/{FILE}\n"
+        "@@ -1,2 +1,2 @@\n"
+        " a\n"
+        "*b\n"
+    )
+
+    with pytest.raises(PatchError, match="without a ' ', '-' or '\\+' prefix"):
+        apply(original, diff)

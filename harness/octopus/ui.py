@@ -15,17 +15,17 @@ from octopus import __version__
 console = Console()
 
 OCTOPUS_ART = r"""
-                      .-'''''''-.
-              .'           '.
-             /               \
-   __       |  _____   _____  |       __
-  /  \      |=[#####]=[#####]=|      /  \
- ( (\ \     |  '---'   '---'  |     / /) )
-  \_\ \ \    \      ___/     /    / / /_/
-      \ \'-._'.___________.'_.-'/ /
-       '-.__ _/ /  / \  \ \_ __.-'
-            (_ (  (   )  ) _)
-              \_\  \_/  /_/
+                .-''''''''-.
+              .'            '.
+             /                \
+   __       |  _____    _____  |       __
+  /  \      |=[#####]==[#####]=|      /  \
+ ( (\ \     |  '---'    '---'  |     / /) )
+  \_\ \ \    \       ___/     /    / / /_/
+      \ \'-._ '.____________.' _.-'/ /
+        '-.__ _/ /  /  \  \ \_ __.-'
+             (_ (  (    )  ) _)
+               \_\  \__/  /_/
 """.strip("\n")
 
 ART_WIDTH = max(len(line) for line in OCTOPUS_ART.splitlines())
@@ -97,7 +97,7 @@ def print_banner(model: str, workspace: Path, max_model_calls: int) -> None:
 
     table = Table.grid(padding=(0, 1))
     table.add_column(no_wrap=True)
-    table.add_column(no_wrap=True)
+    table.add_column(no_wrap=True, vertical="middle")
     table.add_row(_octopus_art(), info)
     console.print(
         Panel(

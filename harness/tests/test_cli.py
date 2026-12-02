@@ -35,6 +35,27 @@ def test_banner_shows_model_workspace_and_limit(tmp_path):
     assert "5" in result.output
 
 
+def test_banner_shows_sunglasses(monkeypatch):
+    output = StringIO()
+    monkeypatch.setattr(ui, "console", Console(file=output, width=120))
+
+    ui.print_banner("test-model", Path("demo"), 5)
+
+    assert "[#####]" in output.getvalue()
+
+
+def test_banner_falls_back_on_narrow_console(monkeypatch):
+    output = StringIO()
+    monkeypatch.setattr(ui, "console", Console(file=output, width=40))
+
+    ui.print_banner("test-model", Path("demo"), 5)
+
+    rendered = output.getvalue()
+    assert "[#####]" not in rendered
+    assert "test-model" in rendered
+    assert "Max calls" in rendered
+
+
 def test_default_model_comes_from_settings(tmp_path):
     result = runner.invoke(app, ["-w", str(tmp_path)])
     assert result.exit_code == 0

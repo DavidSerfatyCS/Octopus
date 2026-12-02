@@ -45,6 +45,13 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Real run + video clips (inputs in `samples/`, expected values in `samples/EXPECTED.md`) — output matches; tag `m1`
   - [x] Extra: multi-line `"""` blocks, 30-line preview, `/preview full|short`
 - [ ] M2 — diffs + whole-file vs diff comparison
+  - [x] Task 1: pure patch engine `patching.py` (all-or-nothing, exact match at stated line, else unique match; 143 tests pass on Linux, commit f125fc9)
+  - [ ] Task 1b: accept an empty line inside a hunk as a blank context line (LLMs often drop the leading space)
+  - [ ] Task 2: diff mode — prompt, reply parsing, version hash check, preview + confirm [y/N], atomic write, correction retry
+  - [ ] Task 3: REPL `/mode whole|diff`, measurements per mode
+  - [ ] Task 4: comparison command on two identical copies + test of the change (failed patch = failed edit; missing = unavailable)
+  - [ ] Task 5: real run + video clips (diff preview, comparison table, bad patch leaves file intact)
+  - [x] Side task: banner with ASCII octopus with sunglasses (head realigned, info centered vertically)
 - [ ] M3 — native tool calls, call limit, Respan traces
 - [ ] M4 — unit tests tool, isolated test environment, repair loop
 - [ ] M5 — multi-file tools (list, read range, search)

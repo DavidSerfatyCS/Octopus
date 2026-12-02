@@ -70,20 +70,30 @@ def _join(lines: list[str], trailing_newline: bool, eol: str) -> str:
     return text + eol if trailing_newline else text
 
 
-def _trim_blank_edges(lines: list[str]) -> list[str]:
-    """Drop blank noise around the diff, keeping a blank context line intact.
+def _split_diff_lines(diff_text: str) -> list[str]:
+    """Split the diff on line breaks, dropping the empty tail after the last break.
 
-    Before the ``---`` header every whitespace-only line is noise. After the
-    last hunk only truly empty lines are dropped here; a trailing hunk may end
-    with the context line for an empty file line, which is a single space.
+    The element after a final line break is not a line. Keeping the rest lets a
+    hunk consume a trailing blank line that its header counts still need.
+    """
+    lines = _LINE_BREAK_RE.split(diff_text)
+    if diff_text.endswith(("\n", "\r")):
+        lines.pop()
+    return lines
+
+
+def _trim_leading_blank_lines(lines: list[str]) -> list[str]:
+    """Drop whitespace-only noise before the ``---`` header.
+
+    Trailing empty lines are left for ``_parse_hunk``: once the header counts
+    are satisfied it stops reading, and blank lines after the last hunk are
+    swallowed as noise. An empty line still needed to satisfy the counts is a
+    context line for an empty file line.
     """
     start = 0
-    end = len(lines)
-    while start < end and not lines[start].strip():
+    while start < len(lines) and not lines[start].strip():
         start += 1
-    while end > start and lines[end - 1] == "":
-        end -= 1
-    return lines[start:end]
+    return lines[start:]
 
 
 def _header_name(line: str, marker: str) -> str:
@@ -175,6 +185,9 @@ def _parse_hunk(lines: list[str], start: int, number: int) -> tuple[_Hunk, int]:
 
         prefix = line[:1]
         text = line[1:]
+        if not line:
+            # Models and editors often strip the space of a blank context line.
+            prefix, text = " ", ""
         if prefix == " ":
             if old_closed or new_closed:
                 raise PatchError(
@@ -231,7 +244,7 @@ def _parse_diff(diff_text: str, expected_filename: str) -> list[_Hunk]:
     if not isinstance(diff_text, str):
         raise PatchError("diff must be text.")
 
-    lines = _trim_blank_edges(_LINE_BREAK_RE.split(diff_text))
+    lines = _trim_leading_blank_lines(_split_diff_lines(diff_text))
     if not lines:
         raise PatchError("diff is empty.")
 
