@@ -46,3 +46,6 @@ Earlier real diff-mode attempt (before Task 4d): rejected twice (missing '--- ' 
 | 8 | M3 | `video-assets/m3-02-agent-run.mp4` | Real agent run in ask mode: `read_file`, `apply_diff` preview, `y`, final summary with calls/tokens/cost, then the changed program output | `octopus -w demo`, `/mode agent`, request, `y`, `/exit`, run program, `git restore demo/portfolio.py` |
 | 9 | M3 | `video-assets/m3-03-respan-trace.png` | Respan dashboard: the trace id printed by Octopus, root span, model-call spans and the tool span under its model call | Open the Respan UI (own free account) and find the trace id |
 Request used: `In portfolio.py, after the category percentages, print one final line in the format: Holdings: N where N is the number of stocks, crypto and deposits in the input.` Expected for the samples: `Holdings: 3`.
+
+### M3 media received
+- `m3-01-low-call-limit.mp4`, `m3-02-agent-run.mp4`, `m3-03-respan-trace.png` (cropped to remove browser bookmarks and tabs). Trace 867085a: root 14.7 s; chat 2.57 s -> tool read_file (path portfolio.py, 1 ms); chat -> tool apply_diff (9.51 s, includes approval wait, inferred); final chat 1.05 s. Crop or blur the browser bar if the dashboard also appears in a clip.

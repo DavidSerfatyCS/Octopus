@@ -57,12 +57,12 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 4e: scripted bad-patch demo `acceptance/demo_bad_patch.py` (FakeChatClient, no API cost): two non-matching patches rejected with reasons + snippets, sha256 before/after identical, `File unchanged: yes` (214 passed, 4 skipped on Windows)
   - [x] Task 5b: media in video-assets: `m2 compare and diff.mp4` (Amo's recording of compare + diff). Check if `m2-01-compare-table.png` and the bad-patch clip (`python acceptance\demo_bad_patch.py`) are separate files before editing the video.
   - [x] Side task: banner with ASCII octopus with sunglasses (head realigned, info centered vertically)
-- [ ] M3 — native tool calls, call limit, Respan traces
+- [x] M3 — native tool calls, call limit, Respan traces
   - [x] Task 1: `tools.py` — `read_file` + `apply_diff` schemas, validation, executors, `ToolState` (read hashes, stale check), approval via `confirm` (248 passed, 4 skipped on Windows, commit 39bdbec); prompt `docs/TASK_M3_1.md`
   - [x] Task 2: `agent.py` loop — tools sent, every call answered with its `tool_call_id`, per-run call limit (stops BEFORE executing tools requested on the last allowed call), summary `Limit | Calls | Stopped` + tokens/elapsed/cost, observer hook for Respan (262 passed, 4 skipped on Windows)
   - [x] Task 3: REPL integration — `/mode agent`, `/edits ask|auto`, `--auto-edits`, prompts `octopus[agent]>` / `octopus[agent:auto]>`; Ctrl+C cancels a run, not the session (273 passed, 4 skipped on Windows, commit b87896d)
   - [x] Task 4: Respan trace via OTLP/HTTP JSON (`POST https://api.respan.ai/api/v2/traces`, own key): root span per run, `chat` span per model call, `tool` span child of the model call that asked for it; `octopus trace-check` (no model call); secrets redacted; 10 s timeout, failures never stop a run (284 passed, 4 skipped on Windows, commit after b87896d). Not yet verified against the real Respan endpoint.
-  - [ ] Task 5: real run + clips (tool call visible, low call limit stop, Respan trace) — waiting for Amo: (a) `octopus trace-check`, (b) low-limit stop clip, (c) real agent run + Respan trace. Task: `Holdings: N` line in `demo/portfolio.py`.
+  - [x] Task 5: real run + media (DeepSeek v4 Flash): `m3-01-low-call-limit.mp4`, `m3-02-agent-run.mp4`, `m3-03-respan-trace.png` in video-assets. Agent run added `Holdings: 3` (checked by running the program on the samples). Respan trace 867085a: 14.7 s, 3 chat spans, `tool read_file` under the first, `tool apply_diff` under the second (its 9.5 s is most likely the wait for the y/N answer). Real Respan endpoint verified. Clip contents not reviewed by Guia.
 - [ ] M4 — unit tests tool, isolated test environment, repair loop
 - [ ] M5 — multi-file tools (list, read range, search)
 - [ ] M6 — embedding search vs grep
