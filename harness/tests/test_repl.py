@@ -159,6 +159,7 @@ def test_help_lists_available_commands(capsys):
 
     output = capsys.readouterr().out
     assert "/help" in output
+    assert "/test" in output
     assert "/reset" in output
     assert "/preview full" in output
     assert "/preview short" in output
@@ -167,6 +168,62 @@ def test_help_lists_available_commands(capsys):
     assert "/quit" in output
     assert '"""' in output
     assert "Ctrl+C inside a block" in output
+
+
+@pytest.mark.parametrize("mode", ["whole", "diff", "agent"])
+def test_test_command_runs_once_without_model_or_session_history_changes(
+    monkeypatch, tmp_path, capsys, mode
+):
+    session = make_agent_session(tmp_path)
+    session.edit_mode = mode
+    session.history.append({"role": "user", "content": "existing"})
+    history_before = list(session.history)
+    calls = []
+    report = TestReport(
+        "failed", "python -m pytest", 5, failed=1,
+        output="FAIL: test_math::test_total\nExpected 4, got 3",
+        exit_code=1,
+    )
+    monkeypatch.setattr(
+        repl,
+        "run_test_suite",
+        lambda workspace, timeout: (calls.append((workspace, timeout)), report)[1],
+    )
+
+    def model_must_not_run(_session, _text):
+        raise AssertionError("/test must not invoke the model handler")
+
+    run_repl(
+        session,
+        read_input=make_reader(["/test", "/exit"]),
+        handle_request=model_must_not_run,
+    )
+
+    assert calls == [(tmp_path, 5)]
+    assert session.history == history_before
+    assert session.model_calls == 0
+    output = capsys.readouterr().out
+    assert "FAIL: test_math::test_total" in output
+    assert "Expected 4, got 3" in output
+
+
+def test_test_command_error_does_not_end_repl(monkeypatch, tmp_path, capsys):
+    session = make_agent_session(tmp_path)
+    monkeypatch.setattr(
+        repl, "run_test_suite", lambda *_args: (_ for _ in ()).throw(RuntimeError("boom"))
+    )
+    requests = []
+
+    run_repl(
+        session,
+        read_input=make_reader(["/test", "hello", "/exit"]),
+        handle_request=lambda _session, text: requests.append(text),
+    )
+
+    assert requests == ["hello"]
+    output = capsys.readouterr().out
+    assert "Test run failed: RuntimeError." in output
+    assert "Goodbye." in output
 
 
 def test_multiline_block_is_sent_as_one_request(capsys):

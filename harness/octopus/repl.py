@@ -12,7 +12,7 @@ from octopus.session import Session
 from octopus.single_file import handle_single_file_request
 from octopus.ui import console, print_error
 from octopus.tracing import RespanObserver
-from octopus.testrunner import run_tests as run_test_suite
+from octopus.testrunner import print_report, run_tests as run_test_suite
 from octopus.workspace import WorkspaceError, resolve_in_workspace
 
 PROMPT = "octopus> "
@@ -135,6 +135,7 @@ def _print_help() -> None:
     console.print(
         "Available commands:\n"
         "  /help            Show this help\n"
+        "  /test            Run the test suite without a model call\n"
         "  /reset           Forget the conversation and the current file\n"
         "  /mode whole|diff [file]|agent  Show or switch the edit mode\n"
         "  /edits ask|auto  Ask before patches or apply them automatically\n"
@@ -250,6 +251,21 @@ def _error_line(exc: Exception) -> str:
     return f"Request failed: {message}"
 
 
+def _run_test_command(session: Session) -> None:
+    """Run and print tests directly without adding a model request to history."""
+    if session.settings is None:
+        print_error("Cannot run tests: session settings are missing.")
+        return
+    try:
+        report = run_test_suite(
+            session.workspace, session.settings.test_timeout_seconds
+        )
+    except Exception as exc:
+        print_error(f"Test run failed: {exc.__class__.__name__}.")
+        return
+    print_report(report)
+
+
 def run_repl(
     session: Session,
     read_input: Callable[[], str] | None = None,
@@ -288,6 +304,9 @@ def run_repl(
                 return
             if command == "/help":
                 _print_help()
+                continue
+            if command == "/test":
+                _run_test_command(session)
                 continue
             if command == "/reset":
                 _reset_session(session)

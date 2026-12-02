@@ -13,6 +13,7 @@ from octopus.config import Settings
 from octopus.fake_client import FakeChatClient
 from octopus.session import Session
 from octopus.tools import ToolResult
+from octopus.testrunner import TestFailure, TestReport
 from octopus.tracing import RespanObserver
 
 API_KEY = "respan-test-key-123456789"
@@ -90,6 +91,48 @@ def test_trace_payload_shape_parents_and_usage_values():
     }
     assert model_attrs["traceloop.entity.input"].count("hidden system") == 1
     assert attr_map(tool)["traceloop.entity.output"] == "contents"
+
+
+def test_automatic_test_span_is_nested_redacted_bounded_and_updates_root_output():
+    received = []
+    observer = RespanObserver(
+        API_KEY, MODEL, "fix the test", transport=httpx.MockTransport(
+            lambda request: (received.append(request), httpx.Response(200))[1]
+        )
+    )
+    observer.on_model_call(
+        2, [{"role": "user", "content": "fix"}], ChatResult(None, [])
+    )
+    report = TestReport(
+        "failed", f"pytest --key {API_KEY}", 12, passed=3, failed=1,
+        failures=[TestFailure("test_math::test_total", f"expected 4; key={API_KEY}")],
+        exit_code=1,
+        output="\n".join(f"trace {index} {API_KEY}" for index in range(1000)),
+    )
+    observer.on_test_run(report, 2, 1.25)
+    outcome = sample_outcome("done")
+    outcome.verification = "failing"
+    outcome.last_test_report = report
+    observer.on_run_end(outcome)
+
+    spans = spans_from(json.loads(received[0].content))
+    root, chat, test_run = spans
+    assert test_run["name"] == "harness test run"
+    assert test_run["parentSpanId"] == chat["spanId"]
+    attributes = attr_map(test_run)
+    trace_input = json.loads(attributes["traceloop.entity.input"])
+    assert trace_input == {"command": f"pytest --key <redacted>", "timeout_seconds": 12}
+    trace_output = attributes["traceloop.entity.output"]
+    assert len(trace_output) <= 2000
+    assert "Status: failed" in trace_output
+    assert "Exit status: 1" in trace_output
+    assert "test_math::test_total" in trace_output
+    assert f"key={API_KEY}" not in trace_output
+    assert API_KEY not in trace_output
+    assert "trace 999 <redacted>" in trace_output
+    assert "trace 0" not in trace_output
+    root_output = attr_map(root)["traceloop.entity.output"]
+    assert "Verification: failing" in root_output
 
 
 def test_missing_metrics_omit_unknown_and_zero_values():

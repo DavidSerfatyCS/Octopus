@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from octopus.agent import run_agent
+from octopus.agent import _describe_tool_call, run_agent
 from octopus.client import ChatResult, ModelError
 from octopus.config import Settings
 from octopus.fake_client import FakeChatClient
@@ -191,6 +191,67 @@ def test_tests_run_tool_and_post_edit_rerun_are_reported_with_matching_ids(
     assert [t["function"]["name"] for t in client.calls[0]["tools"]] == [
         "read_file", "apply_diff", "run_tests"
     ]
+
+
+def test_auto_test_run_notifies_observer_once_and_prints_clear_event(tmp_path, capsys):
+    write_story(tmp_path)
+    explicit_test = run_tests_call()
+    client = FakeChatClient([
+        make_reply(None, read_call()),
+        make_reply(None, explicit_test),
+        make_reply(None, apply_call()),
+        make_reply("Done"),
+    ])
+
+    class Observer:
+        def __init__(self):
+            self.tool_events = []
+            self.test_events = []
+
+        def on_model_call(self, *_args):
+            pass
+
+        def on_tool_call(self, index, call, result, model_call_index, duration):
+            self.tool_events.append(call["function"]["name"])
+
+        def on_test_run(self, report, model_call_index, duration):
+            self.test_events.append((report, model_call_index, duration))
+
+        def on_run_end(self, _outcome):
+            pass
+
+    observer = Observer()
+    reports = []
+
+    def runner():
+        report = make_test_report("passed")
+        reports.append(report)
+        return report
+
+    outcome = run_agent(
+        make_session(tmp_path), "edit", client, confirm=lambda _: True,
+        observer=observer, test_runner=runner,
+    )
+
+    assert outcome.verification == "verified"
+    assert len(reports) == 2  # Explicit tool and automatic rerun.
+    assert observer.tool_events.count("run_tests") == 1
+    assert len(observer.test_events) == 1
+    assert observer.test_events[0][0] is reports[-1]
+    assert observer.test_events[0][1] == 3
+    assert observer.test_events[0][2] >= 0
+    output = capsys.readouterr().out
+    assert "run_tests()" in output
+    assert "running the full test suite after the edit" in output
+
+
+def test_tool_event_format_keeps_other_tools_and_marks_invalid_run_tests():
+    assert _describe_tool_call(run_tests_call()) == "run_tests()"
+    invalid = run_tests_call()
+    invalid["function"]["arguments"] = '{"unexpected": true}'
+    assert _describe_tool_call(invalid) == "run_tests(invalid arguments)"
+    assert _describe_tool_call(read_call("story.txt")) == "read_file(path=story.txt)"
+    assert _describe_tool_call(apply_call()) == "apply_diff(path=story.txt)"
 
 
 def test_two_successful_edits_in_one_model_reply_trigger_one_suite_run(tmp_path):
@@ -512,6 +573,9 @@ def test_observer_errors_do_not_interrupt_agent(tmp_path):
         def on_run_end(self, *_args):
             raise RuntimeError("observer unavailable")
 
+        def on_test_run(self, *_args):
+            raise RuntimeError("observer unavailable")
+
     client = FakeChatClient([make_reply(None, read_call()), make_reply("Done")])
 
     outcome = run_agent(
@@ -524,6 +588,57 @@ def test_observer_errors_do_not_interrupt_agent(tmp_path):
 
     assert outcome.stop_reason == "finished"
     assert outcome.tool_results[0].content.startswith("ERROR:")
+
+
+def test_raising_automatic_test_observer_does_not_interrupt_edit_or_run(tmp_path):
+    target = write_story(tmp_path)
+
+    class BrokenTestObserver:
+        def on_model_call(self, *_args):
+            pass
+
+        def on_tool_call(self, *_args):
+            pass
+
+        def on_test_run(self, *_args):
+            raise RuntimeError("trace sink unavailable")
+
+        def on_run_end(self, *_args):
+            pass
+
+    client = FakeChatClient(
+        [make_reply(None, read_call()), make_reply(None, apply_call()), make_reply("Done")]
+    )
+    outcome = run_agent(
+        make_session(tmp_path), "edit", client, confirm=lambda _: True,
+        observer=BrokenTestObserver(),
+        test_runner=lambda: make_test_report("passed"),
+    )
+    assert target.read_bytes() == PATCHED.encode()
+    assert outcome.verification == "verified"
+
+
+def test_old_observer_without_test_callback_remains_compatible(tmp_path):
+    write_story(tmp_path)
+
+    class OlderObserver:
+        def on_model_call(self, *_args):
+            pass
+
+        def on_tool_call(self, *_args):
+            pass
+
+        def on_run_end(self, *_args):
+            pass
+
+    client = FakeChatClient(
+        [make_reply(None, read_call()), make_reply(None, apply_call()), make_reply("Done")]
+    )
+    outcome = run_agent(
+        make_session(tmp_path), "edit", client, confirm=lambda _: True,
+        observer=OlderObserver(), test_runner=lambda: make_test_report("passed"),
+    )
+    assert outcome.verification == "verified"
 
 
 def test_tool_request_at_limit_is_not_executed(tmp_path, capsys):

@@ -69,6 +69,10 @@ class AgentObserver(Protocol):
         duration_seconds: float,
     ) -> None: ...
 
+    def on_test_run(
+        self, report: TestReport, model_call_index: int, duration_seconds: float
+    ) -> None: ...
+
     def on_run_end(self, outcome: AgentOutcome) -> None: ...
 
 
@@ -99,7 +103,18 @@ def _describe_tool_call(tool_call: Mapping[str, Any]) -> str:
             arguments = None
         if isinstance(arguments, dict) and isinstance(arguments.get("path"), str):
             path = arguments["path"]
-    label = f"{name}(path={path})" if path is not None else f"{name}(invalid arguments)"
+    if name == "run_tests":
+        try:
+            arguments = json.loads(raw_arguments) if isinstance(raw_arguments, str) else None
+        except (json.JSONDecodeError, RecursionError):
+            arguments = None
+        label = "run_tests()" if arguments == {} else "run_tests(invalid arguments)"
+    else:
+        label = (
+            f"{name}(path={path})"
+            if path is not None
+            else f"{name}(invalid arguments)"
+        )
     return _one_line(label)[:80]
 
 
@@ -162,6 +177,22 @@ def _notify_run_end(observer: AgentObserver | None, outcome: AgentOutcome) -> No
         return
     try:
         observer.on_run_end(outcome)
+    except Exception:
+        pass
+
+
+def _notify_test_run(
+    observer: AgentObserver | None,
+    report: TestReport,
+    model_call_index: int,
+    duration_seconds: float,
+) -> None:
+    """Notify newer observers without requiring the method from older ones."""
+    callback = getattr(observer, "on_test_run", None)
+    if not callable(callback):
+        return
+    try:
+        callback(report, model_call_index, duration_seconds)
     except Exception:
         pass
 
@@ -499,10 +530,18 @@ def run_agent(
                     last_edit_result_index = tool_result_index
 
             if test_runner is not None and reply_edited:
+                console.print(
+                    "harness → running the full test suite after the edit",
+                    markup=False,
+                    highlight=False,
+                )
+                test_started = time.perf_counter()
                 verification_report = guarded_test_run()
+                test_duration = time.perf_counter() - test_started
                 last_test_report = verification_report
                 last_test_generation = edit_generation
                 print_report(verification_report)
+                _notify_test_run(observer, verification_report, calls, test_duration)
                 if (
                     last_edit_message_index is not None
                     and last_edit_result_index is not None

@@ -65,12 +65,13 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 - **What is on screen:**
   - M3 Task 1–4 (`39bdbec`, `b130620`, `b87896d`, `Add Respan traces for agent runs`, tagged `m3`, **284 passed, 4 skipped** on Windows): `tools.py` exposes `read_file` and `apply_diff` with strict validation, workspace-only paths, secrets/`.git`/`.venv` refused, 20,000-char read cap, per-run SHA-256 "read first" stale check, user confirmation, and all-or-nothing patching; `agent.py` runs the tool loop; REPL `/mode agent` runs with the request alone, `/edits ask|auto` (or `--auto-edits`) toggles `[y/N]` approval vs automatic workspace-only edits (`octopus[agent]>` / `octopus[agent:auto]>`), and Ctrl+C cancels a run without exiting the session.
   - M4 Task 1 (`caabb4a`, `Add isolated Docker test runner`, **304 passed, 4 skipped** on Windows, incl. 3 real container tests): `testrunner.py` runs `pytest` in a disposable Docker container (no network, no host env/secrets, workspace copy without `.env`/`.git`, memory/CPU/process limits, visible timeout) via `octopus sandbox-build` and `octopus test`. Hand-checked: failing test prints name + error (`'math is broken'`), infinite loop -> `timeout` / `UNVERIFIED` at 8 s, empty `demo/` -> `no_tests`.
-  - `TODO`: fill in test-tool + automatic rerun/repair-loop flow after M4 Task 2 (test tool + read-only tests) is built.
+  - M4 Task 2 (`116efbd`, `Add automatic test verification to agent runs`, **330 passed, 4 skipped** on Windows): the model gets a `run_tests` tool, the harness automatically reruns the full suite after every edit, tests/config are read-only during repair, and the run ends with `Verification: verified|failing|NOT verified`. End-to-end check with scripted model + real Docker: failing test -> attempt to edit the test refused -> program fixed -> rerun 1 passed -> `verified`. Review bug fixed: `format_report` truncation previously hid the failing test name/error when pytest output was long; now only `Test output:` is capped to the last 20 lines.
+  - `TODO`: fill in `/test` command + Respan test visibility + demo unit test numbers after M4 Tasks 3–5 are done.
 - **Narration (~30s):**
   > "TODO: draft narration once M3 and M4 are implemented."
 - **Key numbers to say out loud:**
-  - M4 Task 1 harness tests: **304 passed, 4 skipped** on Windows (including 3 real Docker container tests); 8 s visible timeout on infinite-loop check.
-  - `TODO`: test command, initial failure count, repair iterations, final pass count on `demo/` once M4 Task 2–5 are done.
+  - M4 Task 2 harness tests: **330 passed, 4 skipped** on Windows; scripted model + real Docker end-to-end check: 1 failing test -> test-edit refused -> program fixed -> rerun 1 passed -> `verified`.
+  - `TODO`: test command, initial failure count, repair iterations, final pass count on `demo/` once M4 Task 3–5 are done.
 
 ---
 

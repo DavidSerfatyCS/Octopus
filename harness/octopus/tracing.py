@@ -13,12 +13,14 @@ import httpx
 
 from octopus.client import ChatResult
 from octopus.tools import ToolResult
+from octopus.testrunner import TestReport
 
 if TYPE_CHECKING:
     from octopus.agent import AgentOutcome
 
 DEFAULT_ENDPOINT = "https://api.respan.ai/api/v2/traces"
 TRACE_TIMEOUT_SECONDS = 10.0
+TEST_TRACE_OUTPUT_LIMIT = 2000
 _SECRET_TOKEN = re.compile(r"sk-[A-Za-z0-9_-]{16,}")
 
 
@@ -43,6 +45,57 @@ def _safe_json(value: object, api_key: str) -> str:
         return _redact(str(item), api_key)
 
     return json.dumps(clean(value), ensure_ascii=False, separators=(",", ":"))
+
+
+def _test_report_output(report: TestReport, api_key: str) -> str:
+    """Format a bounded test span, retaining failure details before output tail."""
+    lines = [
+        f"Command: {report.command}",
+        f"Test timeout: {report.timeout_seconds} s",
+        f"Status: {report.status}",
+        f"Passed: {report.passed} | Failed: {report.failed} | "
+        f"Errors: {report.errors} | Skipped: {report.skipped}",
+    ]
+    lines.append(
+        f"Exit status: {report.exit_code if report.exit_code is not None else 'none'}"
+    )
+    for failure in report.failures:
+        message = " ".join(failure.message.split()) or "Test failed."
+        lines.append(f"FAIL: {failure.name}: {message}")
+    if report.status not in {"passed", "failed"}:
+        lines.append(f"UNVERIFIED: {report.reason or report.status}")
+    summary = _redact("\n".join(lines), api_key)
+    output = _redact(report.output, api_key)
+    if not output:
+        return summary[:TEST_TRACE_OUTPUT_LIMIT]
+
+    section = "\nTest output:\n"
+    available = TEST_TRACE_OUTPUT_LIMIT - len(summary) - len(section)
+    if available <= 0:
+        return summary[:TEST_TRACE_OUTPUT_LIMIT]
+    if len(output) > available:
+        marker = "[... earlier test output omitted ...]\n"
+        tail_length = max(0, available - len(marker))
+        output = marker[:available] + (output[-tail_length:] if tail_length else "")
+    return summary + section + output
+
+
+def _verification_line(outcome: AgentOutcome) -> str:
+    """Mirror the final console verification line for the root trace span."""
+    report = outcome.last_test_report
+    if outcome.verification == "not_needed":
+        return "Verification: not needed (no edits)"
+    if report is None:
+        return "Verification: NOT verified (no test run after the latest edit)"
+    counts = (
+        f"Passed: {report.passed} | Failed: {report.failed} | "
+        f"Errors: {report.errors} | Skipped: {report.skipped}"
+    )
+    if outcome.verification == "verified":
+        return f"Verification: verified | {counts}"
+    if outcome.verification == "failing":
+        return f"Verification: failing | {counts}"
+    return f"Verification: NOT verified ({report.reason or report.status})"
 
 
 def _attribute(key: str, value: str | int) -> dict[str, Any]:
@@ -189,6 +242,38 @@ class RespanObserver:
             )
         )
 
+    def on_test_run(
+        self, report: TestReport, model_call_index: int, duration_seconds: float
+    ) -> None:
+        """Record the harness's automatic test run under the triggering chat."""
+        end_ns = time.time_ns()
+        start_ns = end_ns - int(max(0.0, duration_seconds) * 1_000_000_000)
+        command = _redact(report.command, self.api_key)
+        timeout = report.timeout_seconds
+        attributes = [
+            _attribute("traceloop.span.kind", "tool"),
+            _attribute("respan.entity.log_type", "tool"),
+            _attribute("traceloop.entity.name", "harness test run"),
+            _attribute(
+                "traceloop.entity.input",
+                _safe_json({"command": command, "timeout_seconds": timeout}, self.api_key),
+            ),
+            _attribute(
+                "traceloop.entity.output",
+                _test_report_output(report, self.api_key),
+            ),
+        ]
+        self._spans.append(
+            _span(
+                self.trace_id,
+                "harness test run",
+                start_ns,
+                end_ns,
+                parent_span_id=self._model_spans.get(model_call_index),
+                attributes=attributes,
+            )
+        )
+
     def on_run_end(self, outcome: AgentOutcome) -> None:
         if self._ended:
             return
@@ -201,6 +286,12 @@ class RespanObserver:
                 f"{outcome.detail}\nLimit: {outcome.limit} | Calls: {outcome.calls}"
                 f" | Stopped: {outcome.stop_reason}"
             )
+        verification = _redact(_verification_line(outcome), self.api_key)
+        output = _redact(output, self.api_key)
+        max_root_prefix = 2000 - len(verification) - 1
+        if len(output) > max_root_prefix:
+            output = output[: max(0, max_root_prefix - 20)] + "\n[... truncated ...]"
+        output = f"{output}\n{verification}"
         root = _span(
             self.trace_id,
             "octopus agent run",
@@ -214,7 +305,7 @@ class RespanObserver:
                     "traceloop.entity.input", _redact(self.request, self.api_key)[:2000]
                 ),
                 _attribute(
-                    "traceloop.entity.output", _redact(output, self.api_key)[:2000]
+                    "traceloop.entity.output", output[:2000]
                 ),
             ],
         )

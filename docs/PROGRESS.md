@@ -67,7 +67,7 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - Decisions: pytest; isolation = Docker container (`--network none`, no host env, disposable copy of the workspace).
   - [x] Task 1: `testrunner.py` + sandbox image `octopus-sandbox:1`, `octopus sandbox-build`, `octopus test` (304 passed, 4 skipped on Windows with Docker 29.9.3, incl. 3 real container tests: pass/fail, no network + no host secret, timeout). Checked by hand: failing test shows name + message; infinite loop -> `timeout`/UNVERIFIED at 8 s; `demo/` has no tests yet -> `no_tests`; no leftover containers.
   - [x] Task 2: `run_tests` tool, harness reruns the full suite after edits, repair within the call limit, tests/test config read-only, `Verification:` line (330 passed, 4 skipped). End-to-end check with a scripted model + real Docker: fail -> edit of test file refused -> program fixed -> automatic rerun 1 passed -> verified. Fix round: screen truncation hid failing test name/error.
-  - [ ] Task 3: Respan span for automatic test runs, `/test` REPL command, correct `run_tests` event line; prompt `docs/TASK_M4_3.md`
+  - [x] Task 3: automatic test runs appear in Respan as `harness test run` under the model call that edited; root span carries the `Verification:` line; `/test` REPL command (no model call); `run_tests()` event line fixed (339 passed, 4 skipped; one Docker integration test timed out once for Constructor, passed on rerun and in two full runs by Guia). Test span not yet seen in the real Respan UI.
   - [ ] Task 4: unit tests for the demo program (Amo reviews/explains one) + a bug that makes one fail
   - [ ] Task 5: real repair run + clips
 - [ ] M5 — multi-file tools (list, read range, search)
