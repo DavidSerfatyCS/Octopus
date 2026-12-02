@@ -38,3 +38,11 @@ Earlier real diff-mode attempt (before Task 4d): rejected twice (missing '--- ' 
 
 ### Files actually present in video-assets (M2)
 - `m2 compare and diff.mp4` — Amo's recording (compare + diff). No separate `m2-01-compare-table.png` or `m2-03-bad-patch.mp4` seen on 2026-12-02: if they were recorded elsewhere, move them here; otherwise the bad-patch moment is `python acceptance\demo_bad_patch.py`.
+
+## Pending M3 clips (Task 5)
+| # | Milestone | File name | What must be visible | Commands |
+|---|-----------|-----------|----------------------|----------|
+| 7 | M3 | `video-assets/m3-01-low-call-limit.mp4` | Agent mode with `--max-calls 2`: tool call lines (`read_file`), the run stopped by the limit, summary `Limit: 2 | Calls: 2 | Stopped: call limit reached` | `octopus -w demo --max-calls 2`, `/mode agent`, request below, `/exit` |
+| 8 | M3 | `video-assets/m3-02-agent-run.mp4` | Real agent run in ask mode: `read_file`, `apply_diff` preview, `y`, final summary with calls/tokens/cost, then the changed program output | `octopus -w demo`, `/mode agent`, request, `y`, `/exit`, run program, `git restore demo/portfolio.py` |
+| 9 | M3 | `video-assets/m3-03-respan-trace.png` | Respan dashboard: the trace id printed by Octopus, root span, model-call spans and the tool span under its model call | Open the Respan UI (own free account) and find the trace id |
+Request used: `In portfolio.py, after the category percentages, print one final line in the format: Holdings: N where N is the number of stocks, crypto and deposits in the input.` Expected for the samples: `Holdings: 3`.

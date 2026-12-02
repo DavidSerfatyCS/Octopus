@@ -61,8 +61,8 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 1: `tools.py` — `read_file` + `apply_diff` schemas, validation, executors, `ToolState` (read hashes, stale check), approval via `confirm` (248 passed, 4 skipped on Windows, commit 39bdbec); prompt `docs/TASK_M3_1.md`
   - [x] Task 2: `agent.py` loop — tools sent, every call answered with its `tool_call_id`, per-run call limit (stops BEFORE executing tools requested on the last allowed call), summary `Limit | Calls | Stopped` + tokens/elapsed/cost, observer hook for Respan (262 passed, 4 skipped on Windows)
   - [x] Task 3: REPL integration — `/mode agent`, `/edits ask|auto`, `--auto-edits`, prompts `octopus[agent]>` / `octopus[agent:auto]>`; Ctrl+C cancels a run, not the session (273 passed, 4 skipped on Windows, commit b87896d)
-  - [ ] Task 4: Respan trace via OTLP/HTTP JSON (`POST https://api.respan.ai/api/v2/traces`, own key): root span per run, `chat` span per model call, `tool` span child of the model call that asked for it; `octopus trace-check` command (no model call); secrets redacted; prompt `docs/TASK_M3_4.md`
-  - [ ] Task 5: real run + clips (tool call visible, low call limit stop, Respan trace)
+  - [x] Task 4: Respan trace via OTLP/HTTP JSON (`POST https://api.respan.ai/api/v2/traces`, own key): root span per run, `chat` span per model call, `tool` span child of the model call that asked for it; `octopus trace-check` (no model call); secrets redacted; 10 s timeout, failures never stop a run (284 passed, 4 skipped on Windows, commit after b87896d). Not yet verified against the real Respan endpoint.
+  - [ ] Task 5: real run + clips (tool call visible, low call limit stop, Respan trace) — waiting for Amo: (a) `octopus trace-check`, (b) low-limit stop clip, (c) real agent run + Respan trace. Task: `Holdings: N` line in `demo/portfolio.py`.
 - [ ] M4 — unit tests tool, isolated test environment, repair loop
 - [ ] M5 — multi-file tools (list, read range, search)
 - [ ] M6 — embedding search vs grep
