@@ -34,6 +34,22 @@ BAD_DIFF = (
     "-beta\n"
     "+BETA\n"
 )
+WRONG_COUNTS_DIFF = (
+    f"--- a/{FILENAME}\n"
+    f"+++ b/{FILENAME}\n"
+    "@@ -1,9 +1,9 @@\n"
+    " alpha\n"
+    "-beta\n"
+    "+BETA\n"
+    " gamma\n"
+)
+HEADERLESS_DIFF = (
+    "@@ -1,3 +1,3 @@\n"
+    " alpha\n"
+    "-beta\n"
+    "+BETA\n"
+    " gamma\n"
+)
 
 
 def make_settings(max_model_calls: int = 3) -> Settings:
@@ -210,6 +226,77 @@ def test_format_error_gets_one_correction_that_succeeds(tmp_path):
     assert target.read_bytes() == PATCHED.encode()
 
 
+def test_wrong_hunk_counts_are_still_applied(tmp_path):
+    target = write_original(tmp_path)
+    session = make_session(tmp_path)
+
+    outcome = handle_diff_request(
+        session, "uppercase beta", make_fake(WRONG_COUNTS_DIFF), yes
+    )
+
+    assert outcome.status == "applied"
+    assert session.model_calls == 1
+    assert target.read_bytes() == PATCHED.encode()
+
+
+def test_headerless_diff_is_applied(tmp_path):
+    target = write_original(tmp_path)
+    session = make_session(tmp_path)
+
+    outcome = handle_diff_request(
+        session, "uppercase beta", make_fake(HEADERLESS_DIFF), yes
+    )
+
+    assert outcome.status == "applied"
+    assert session.model_calls == 1
+    assert target.read_bytes() == PATCHED.encode()
+
+
+def test_rejected_reply_snippet_is_printed(tmp_path, capsys):
+    write_original(tmp_path)
+    session = make_session(tmp_path)
+    fake = make_fake("first bad line\nsecond bad line", DIFF)
+
+    outcome = handle_diff_request(session, "uppercase beta", fake, yes)
+
+    output = capsys.readouterr().out
+    assert outcome.status == "applied"
+    assert "first bad line" in output
+    assert "second bad line" in output
+
+
+def test_rejected_reply_snippet_is_printed_after_the_retry(tmp_path, capsys):
+    write_original(tmp_path)
+    session = make_session(tmp_path)
+    fake = make_fake("first bad line", "second bad line")
+
+    outcome = handle_diff_request(session, "uppercase beta", fake, yes)
+
+    output = capsys.readouterr().out
+    assert outcome.status == "failed"
+    assert "first bad line" in output
+    assert "second bad line" in output
+
+
+def test_rejected_reply_snippet_is_truncated(tmp_path, capsys):
+    write_original(tmp_path)
+    session = make_session(tmp_path)
+    long_line = "x" * 150
+    short_lines = [f"bad line {number:02d}" for number in range(1, 12)]
+    reply = "\n".join([*short_lines, long_line, "hidden line 13"])
+    fake = make_fake(reply, DIFF)
+
+    outcome = handle_diff_request(session, "uppercase beta", fake, yes)
+
+    output = capsys.readouterr().out
+    assert outcome.status == "applied"
+    assert "bad line 11" in output
+    assert "x" * 100 + "..." in output
+    assert "x" * 101 not in output
+    assert "hidden line 13" not in output
+    assert "\n...\n" in output
+
+
 def test_two_bad_replies_leave_bytes_identical(tmp_path, capsys):
     target = write_original(tmp_path)
     before = target.read_bytes()
@@ -291,6 +378,12 @@ def test_parse_rejects_reply_without_headers():
         parse_diff_reply("just some prose")
 
     assert "unified diff" in str(excinfo.value)
+
+
+def test_parse_accepts_a_headerless_hunk():
+    body = "@@ -1 +1 @@\n-alpha\n+ALPHA\n"
+
+    assert parse_diff_reply(body) == body.strip()
 
 
 def test_diff_prompt_shows_one_space_context_and_flexible_context():

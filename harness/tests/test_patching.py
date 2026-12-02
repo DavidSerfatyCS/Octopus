@@ -151,7 +151,7 @@ def test_rejects_malformed_hunk_header() -> None:
 
 
 @pytest.mark.parametrize(
-    "diff",
+    ("diff", "expected"),
     [
         (
             f"--- a/{FILE}\n"
@@ -159,7 +159,8 @@ def test_rejects_malformed_hunk_header() -> None:
             "@@ -1,3 +1,3 @@\n"
             " alpha\n"
             "-beta\n"
-            "+BETA\n"
+            "+BETA\n",
+            "alpha\nBETA\n",
         ),
         (
             f"--- a/{FILE}\n"
@@ -167,16 +168,51 @@ def test_rejects_malformed_hunk_header() -> None:
             "@@ -1,1 +1,1 @@\n"
             "-alpha\n"
             "+ALPHA\n"
-            " beta\n"
+            " beta\n",
+            "ALPHA\nbeta\n",
         ),
     ],
-    ids=["too-few-lines", "too-many-lines"],
+    ids=["counts-too-high", "counts-too-low"],
 )
-def test_rejects_bad_hunk_counts(diff: str) -> None:
-    original = "alpha\nbeta\n"
+def test_derives_hunk_counts_from_the_body(diff: str, expected: str) -> None:
+    # The old parser rejected both of these; LLMs write wrong counts often.
+    assert apply("alpha\nbeta\n", diff) == expected
 
-    with pytest.raises(PatchError, match="header counts"):
-        apply(original, diff)
+
+def test_accepts_a_reply_that_starts_at_a_hunk() -> None:
+    diff = "@@ -1,2 +1,2 @@\n alpha\n-beta\n+BETA\n"
+
+    assert apply("alpha\nbeta\n", diff) == "alpha\nBETA\n"
+
+
+def test_headerless_reply_still_must_match_the_file() -> None:
+    diff = "@@ -1,2 +1,2 @@\n alpha\n-nope\n+X\n"
+
+    with pytest.raises(PatchError, match="hunk 1 does not match the file"):
+        apply("alpha\nbeta\n", diff)
+
+
+def test_removed_line_starting_with_dashes_is_not_a_header() -> None:
+    diff = "@@ -1,2 +1,2 @@\n--- note\n+-- NOTE\n b\n"
+
+    assert apply("-- note\nb\n", diff) == "-- NOTE\nb\n"
+
+
+def test_blank_line_between_hunks_is_not_a_context_line() -> None:
+    # Models often separate hunks with a blank line; it is noise, not context.
+    diff = (
+        f"--- a/{FILE}\n"
+        f"+++ b/{FILE}\n"
+        "@@ -1,1 +1,1 @@\n"
+        "-alpha\n"
+        "+ALPHA\n"
+        "\n"
+        "@@ -3,1 +3,1 @@\n"
+        "-gamma\n"
+        "+GAMMA\n"
+    )
+
+    assert apply("alpha\nbeta\ngamma\n", diff) == "ALPHA\nbeta\nGAMMA\n"
 
 
 @pytest.mark.parametrize("diff", ["", "\n", "  \n\n"])

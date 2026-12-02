@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     from octopus.session import Session
 
 SUPPORTED_FENCE_LANGUAGES = frozenset({"", "diff"})
+REJECTED_PREVIEW_LINES = 12
+REJECTED_LINE_LIMIT = 100
 
 
 class DiffFormatError(ValueError):
@@ -66,13 +68,14 @@ def _strip_diff_fence(text: str) -> str:
 def parse_diff_reply(text: str) -> str:
     """Return one unified diff, stripping at most one optional fence.
 
-    An empty reply, or one without a ``--- `` header or an ``@@`` hunk, is
-    rejected before the diff engine sees it.
+    A reply may start at ``@@`` and omit the ``---``/``+++`` headers, because the
+    caller already knows the file. An empty reply, or one with neither a ``@@``
+    hunk nor a ``--- `` header, is rejected before the diff engine sees it.
     """
     body = _strip_diff_fence(text)
     if not body:
         raise DiffFormatError("reply is empty; expected a unified diff.")
-    if "--- " not in body:
+    if not body.startswith("@@") and "--- " not in body:
         raise DiffFormatError("reply is not a unified diff: missing a '--- ' header.")
     if "@@" not in body:
         raise DiffFormatError("reply is not a unified diff: missing an '@@' hunk.")
@@ -134,6 +137,25 @@ def _show_diff(diff_text: str) -> tuple[int, int]:
     )
     console.print(f"{hunks} hunks, +{added} -{removed} lines")
     return added, removed
+
+
+def _print_rejected_reply(reply: str) -> None:
+    """Show a short dim snippet of the rejected reply so the user can judge it.
+
+    Only the first ``REJECTED_PREVIEW_LINES`` lines are printed, each cut to
+    ``REJECTED_LINE_LIMIT`` characters, with one ``...`` line when the reply is
+    longer. The text is model output only, never settings or a key.
+    """
+    lines = reply.splitlines()
+    for line in lines[:REJECTED_PREVIEW_LINES]:
+        shown = line
+        if len(shown) > REJECTED_LINE_LIMIT:
+            shown = shown[:REJECTED_LINE_LIMIT] + "..."
+        console.print(
+            shown, markup=False, highlight=False, style="dim", soft_wrap=True
+        )
+    if len(lines) > REJECTED_PREVIEW_LINES:
+        console.print("...", markup=False, highlight=False, style="dim")
 
 
 def _sha256(data: bytes) -> str:
@@ -225,6 +247,7 @@ def handle_diff_request(
         )
     except (DiffFormatError, PatchError) as exc:
         print_error(f"Model reply rejected: {exc}")
+        _print_rejected_reply(reply.content or "")
         correction_messages = [
             *messages,
             {"role": "assistant", "content": reply.content or ""},
@@ -242,6 +265,7 @@ def handle_diff_request(
             )
         except (DiffFormatError, PatchError) as retry_exc:
             print_error(f"Model reply rejected again: {retry_exc}")
+            _print_rejected_reply(retry_reply.content or "")
             return _outcome("failed", str(retry_exc), results)
 
     added, removed = _show_diff(diff_text)

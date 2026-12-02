@@ -83,12 +83,11 @@ def _split_diff_lines(diff_text: str) -> list[str]:
 
 
 def _trim_leading_blank_lines(lines: list[str]) -> list[str]:
-    """Drop whitespace-only noise before the ``---`` header.
+    """Drop whitespace-only noise before the ``---`` header or the first hunk.
 
-    Trailing empty lines are left for ``_parse_hunk``: once the header counts
-    are satisfied it stops reading, and blank lines after the last hunk are
-    swallowed as noise. An empty line still needed to satisfy the counts is a
-    context line for an empty file line.
+    Trailing empty lines are left for ``_parse_hunk``, where a blank line is a
+    context line for an empty file line. ``_trim_trailing_blank_context`` then
+    removes blank context lines that are only noise after the last real line.
     """
     start = 0
     while start < len(lines) and not lines[start].strip():
@@ -123,34 +122,75 @@ def _check_header_name(raw: str, expected: str, marker: str) -> None:
     raise PatchError(f"{marker} filename {raw!r} does not match {expected!r}.")
 
 
+def _starts_new_section(lines: list[str], index: int) -> bool:
+    """Return True when ``lines[index]`` ends a hunk body instead of continuing it.
+
+    A ``--- `` line is a file header only when a ``+++ `` line follows it;
+    otherwise it is a removed line whose text starts with ``-- ``.
+    """
+    line = lines[index]
+    if line.startswith("@@"):
+        return True
+    return (
+        line.startswith("--- ")
+        and index + 1 < len(lines)
+        and lines[index + 1].startswith("+++ ")
+    )
+
+
+def _trim_trailing_blank_context(
+    old_lines: list[str],
+    new_lines: list[str],
+    context_flags: list[bool],
+    old_hint: int,
+    new_hint: int,
+) -> None:
+    """Drop blank context lines at the end of a hunk body when they are noise.
+
+    The old parser stopped once the header counts were satisfied, so blank lines
+    after the last real line were ignored. Now that counts come from the body,
+    drop them while the body is still longer than the header says it should be.
+    A blank context line that the header counts still need is kept.
+    """
+    while (
+        context_flags
+        and context_flags[-1]
+        and old_lines[-1] == ""
+        and (len(old_lines) > old_hint or len(new_lines) > new_hint)
+    ):
+        context_flags.pop()
+        old_lines.pop()
+        new_lines.pop()
+
+
 def _parse_hunk(lines: list[str], start: int, number: int) -> tuple[_Hunk, int]:
-    """Parse one ``@@`` header and its body, returning the hunk and next index."""
+    """Parse one ``@@`` header and its body, returning the hunk and next index.
+
+    The header counts are only a hint: the body ends at the next hunk, a new
+    file header or the end of the reply, and the real counts come from the body
+    lines themselves. That accepts the wrong counts LLMs routinely write without
+    weakening the later match against the file.
+    """
     header = lines[start]
     match = _HUNK_HEADER_RE.match(header)
     if match is None:
         raise PatchError(f"hunk {number} header is malformed: {header!r}.")
 
     old_start = int(match.group(1))
-    old_count = int(match.group(2)) if match.group(2) is not None else 1
     new_start = int(match.group(3))
-    new_count = int(match.group(4)) if match.group(4) is not None else 1
-
-    if old_count > 0 and old_start == 0:
-        raise PatchError(f"hunk {number} has an invalid old start line 0.")
-    if new_count > 0 and new_start == 0:
-        raise PatchError(f"hunk {number} has an invalid new start line 0.")
-    if old_count == 0 and new_count == 0:
-        raise PatchError(f"hunk {number} is empty.")
+    old_hint = int(match.group(2)) if match.group(2) is not None else 1
+    new_hint = int(match.group(4)) if match.group(4) is not None else 1
 
     old_lines: list[str] = []
     new_lines: list[str] = []
+    context_flags: list[bool] = []
     old_closed = False
     new_closed = False
     new_no_newline = False
     last_sides = (False, False)
 
     index = start + 1
-    while index < len(lines):
+    while index < len(lines) and not _starts_new_section(lines, index):
         line = lines[index]
 
         if line.startswith("\\"):
@@ -175,14 +215,6 @@ def _parse_hunk(lines: list[str], start: int, number: int) -> tuple[_Hunk, int]:
             index += 1
             continue
 
-        if len(old_lines) >= old_count and len(new_lines) >= new_count:
-            break
-
-        if line.startswith("@@"):
-            raise PatchError(
-                f"hunk {number} has fewer lines than its header counts."
-            )
-
         prefix = line[:1]
         text = line[1:]
         if not line:
@@ -195,6 +227,7 @@ def _parse_hunk(lines: list[str], start: int, number: int) -> tuple[_Hunk, int]:
                 )
             old_lines.append(text)
             new_lines.append(text)
+            context_flags.append(True)
             last_sides = (True, True)
         elif prefix == "-":
             if old_closed:
@@ -202,6 +235,7 @@ def _parse_hunk(lines: list[str], start: int, number: int) -> tuple[_Hunk, int]:
                     f"hunk {number} has old lines after a no-newline marker."
                 )
             old_lines.append(text)
+            context_flags.append(False)
             last_sides = (True, False)
         elif prefix == "+":
             if new_closed:
@@ -209,6 +243,7 @@ def _parse_hunk(lines: list[str], start: int, number: int) -> tuple[_Hunk, int]:
                     f"hunk {number} has new lines after a no-newline marker."
                 )
             new_lines.append(text)
+            context_flags.append(False)
             last_sides = (False, True)
         else:
             raise PatchError(
@@ -216,14 +251,18 @@ def _parse_hunk(lines: list[str], start: int, number: int) -> tuple[_Hunk, int]:
             )
         index += 1
 
-    if len(old_lines) < old_count or len(new_lines) < new_count:
-        raise PatchError(f"hunk {number} has fewer lines than its header counts.")
-    if len(old_lines) > old_count or len(new_lines) > new_count:
-        raise PatchError(f"hunk {number} has more lines than its header counts.")
-    if index < len(lines) and not lines[index].startswith(("@@", "--- ", "+++ ")):
-        if any(line.strip() for line in lines[index:]):
-            raise PatchError(f"hunk {number} has more lines than its header counts.")
-        index = len(lines)
+    _trim_trailing_blank_context(
+        old_lines, new_lines, context_flags, old_hint, new_hint
+    )
+
+    old_count = len(old_lines)
+    new_count = len(new_lines)
+    if old_count == 0 and new_count == 0:
+        raise PatchError(f"hunk {number} is empty.")
+    if old_count > 0 and old_start == 0:
+        raise PatchError(f"hunk {number} has an invalid old start line 0.")
+    if new_count > 0 and new_start == 0:
+        raise PatchError(f"hunk {number} has an invalid new start line 0.")
 
     return (
         _Hunk(
@@ -240,7 +279,11 @@ def _parse_hunk(lines: list[str], start: int, number: int) -> tuple[_Hunk, int]:
 
 
 def _parse_diff(diff_text: str, expected_filename: str) -> list[_Hunk]:
-    """Validate one single-file unified diff and return its hunks in order."""
+    """Validate one single-file unified diff and return its hunks in order.
+
+    The ``---``/``+++`` headers are optional when the reply starts at a hunk:
+    the caller already knows the file. Headers that are present must name it.
+    """
     if not isinstance(diff_text, str):
         raise PatchError("diff must be text.")
 
@@ -252,18 +295,21 @@ def _parse_diff(diff_text: str, expected_filename: str) -> list[_Hunk]:
     if not expected:
         raise PatchError("expected filename must not be empty.")
 
-    if not lines[0].startswith("--- "):
-        raise PatchError("missing --- header; a unified diff must start with one.")
-    if len(lines) < 2 or not lines[1].startswith("+++ "):
-        raise PatchError("missing +++ header after ---.")
+    if lines[0].startswith("@@"):
+        index = 0
+    else:
+        if not lines[0].startswith("--- "):
+            raise PatchError("missing --- header; a unified diff must start with one.")
+        if len(lines) < 2 or not lines[1].startswith("+++ "):
+            raise PatchError("missing +++ header after ---.")
 
-    old_name = _header_name(lines[0], "---")
-    new_name = _header_name(lines[1], "+++")
-    _check_header_name(old_name, expected, "---")
-    _check_header_name(new_name, expected, "+++")
+        old_name = _header_name(lines[0], "---")
+        new_name = _header_name(lines[1], "+++")
+        _check_header_name(old_name, expected, "---")
+        _check_header_name(new_name, expected, "+++")
+        index = 2
 
     hunks: list[_Hunk] = []
-    index = 2
     while index < len(lines):
         line = lines[index]
         if line.startswith(("--- ", "+++ ")):
