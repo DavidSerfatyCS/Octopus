@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
+import httpx
 
 import octopus.repl as repl
 from octopus.client import ChatResult
@@ -603,6 +604,54 @@ def test_agent_auto_edits_applies_without_terminal_confirmation(
     output = capsys.readouterr().out
     assert "Apply this patch to story.txt? [y/N]" not in output
     assert "Limit: 3 | Calls: 3 | Stopped: finished" in output
+
+
+def test_agent_handler_sends_and_reports_respan_trace(monkeypatch, tmp_path, capsys):
+    target = tmp_path / "story.txt"
+    target.write_bytes(b"before\n")
+    session = make_agent_session(tmp_path)
+    session.settings = Settings(
+        openrouter_api_key="not-used-by-fake-client",
+        openrouter_base_url="https://openrouter.invalid/api/v1",
+        respan_api_key="respan-test-secret",
+        default_model="test/model",
+        max_model_calls=5,
+        test_timeout_seconds=5,
+    )
+    requests = []
+    monkeypatch.setattr(repl, "model_client", FakeChatClient(agent_tool_results()))
+
+    def observer_factory(api_key, model, request):
+        from octopus.tracing import RespanObserver
+
+        return RespanObserver(
+            api_key,
+            model,
+            request,
+            transport=httpx.MockTransport(
+                lambda call: (requests.append(call), httpx.Response(200))[1]
+            ),
+        )
+
+    repl.handle_request_with_model(
+        session, "change it", observer_factory=observer_factory
+    )
+
+    output = capsys.readouterr().out
+    assert len(requests) == 1
+    assert "Respan trace: " in output
+    assert "(sent)" in output
+    assert "respan-test-secret" not in output
+
+
+def test_agent_handler_reports_tracing_off_without_key(monkeypatch, tmp_path, capsys):
+    session = make_agent_session(tmp_path)
+    monkeypatch.setattr(repl, "model_client", FakeChatClient([ChatResult("Done", [])]))
+
+    repl.handle_request_with_model(session, "hello")
+
+    output = capsys.readouterr().out
+    assert output.count("Respan tracing off (no RESPAN_API_KEY).") == 1
 
 
 def test_agent_mode_missing_settings_uses_repl_error_line(tmp_path, capsys):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
@@ -49,8 +50,15 @@ class AgentObserver(Protocol):
     ) -> None: ...
 
     def on_tool_call(
-        self, index: int, tool_call: Mapping[str, Any], result: ToolResult
+        self,
+        index: int,
+        tool_call: Mapping[str, Any],
+        result: ToolResult,
+        model_call_index: int,
+        duration_seconds: float,
     ) -> None: ...
+
+    def on_run_end(self, outcome: AgentOutcome) -> None: ...
 
 
 def _one_line(text: str) -> str:
@@ -123,12 +131,26 @@ def _notify_tool(
     index: int,
     tool_call: Mapping[str, Any],
     result: ToolResult,
+    model_call_index: int,
+    duration_seconds: float,
 ) -> None:
     """Notify an observer without allowing it to interrupt the run."""
     if observer is None:
         return
     try:
-        observer.on_tool_call(index, tool_call, result)
+        observer.on_tool_call(
+            index, tool_call, result, model_call_index, duration_seconds
+        )
+    except Exception:
+        pass
+
+
+def _notify_run_end(observer: AgentObserver | None, outcome: AgentOutcome) -> None:
+    """Notify the observer after the run without changing its result."""
+    if observer is None:
+        return
+    try:
+        observer.on_run_end(outcome)
     except Exception:
         pass
 
@@ -237,24 +259,23 @@ def run_agent(
     edited_files: list[str] = []
     outcome: AgentOutcome | None = None
 
-    if session.settings is None:
-        outcome = _new_outcome(
-            "model_error",
-            "Session settings are missing; cannot run agent.",
-            calls,
-            run_limit,
-            results,
-            tool_results,
-        )
-        _print_summary(outcome)
-        raise ValueError("Session settings are missing; cannot run agent.")
-
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": AGENT_SYSTEM_PROMPT},
-        {"role": "user", "content": request},
-    ]
-    state = ToolState()
     try:
+        if session.settings is None:
+            outcome = _new_outcome(
+                "model_error",
+                "Session settings are missing; cannot run agent.",
+                calls,
+                run_limit,
+                results,
+                tool_results,
+            )
+            raise ValueError("Session settings are missing; cannot run agent.")
+
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+            {"role": "user", "content": request},
+        ]
+        state = ToolState()
         while True:
             if calls >= run_limit:
                 outcome = _new_outcome(
@@ -342,11 +363,17 @@ def run_agent(
             for tool_call in normalized_calls:
                 tool_index += 1
                 _print_tool_event(calls, run_limit, tool_call)
-                tool_result = execute_tool_call(session, tool_call, state, confirm)
+                tool_started = time.perf_counter()
+                try:
+                    tool_result = execute_tool_call(session, tool_call, state, confirm)
+                finally:
+                    tool_duration = time.perf_counter() - tool_started
                 tool_results.append(tool_result)
                 if tool_result.edited and tool_result.path:
                     edited_files.append(tool_result.path)
-                _notify_tool(observer, tool_index, tool_call, tool_result)
+                _notify_tool(
+                    observer, tool_index, tool_call, tool_result, calls, tool_duration
+                )
                 _print_tool_result(tool_result)
                 messages.append(tool_result.to_message())
     finally:
@@ -360,6 +387,7 @@ def run_agent(
                 tool_results,
                 edited_files=edited_files,
             )
+        _notify_run_end(observer, outcome)
         _print_summary(outcome)
 
     return outcome

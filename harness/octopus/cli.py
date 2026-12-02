@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import httpx
 import typer
 
 from octopus import __version__
@@ -11,6 +12,7 @@ from octopus.compare import run_compare
 from octopus.config import ConfigError, Settings, load_settings
 from octopus.repl import run_repl
 from octopus.session import Session
+from octopus.tracing import DEFAULT_ENDPOINT, send_test_trace
 from octopus.ui import console, print_banner, print_error
 
 APP_DESCRIPTION = (
@@ -220,6 +222,36 @@ def compare(
     except (ConfigError, ValueError) as exc:
         print_error(str(exc))
         raise typer.Exit(code=1) from None
+
+
+def _run_trace_check(settings: Settings, transport: httpx.BaseTransport | None) -> int:
+    """Send a mockable trace-check request and print its user-facing result."""
+    if not settings.respan_api_key:
+        print_error("RESPAN_API_KEY is not set.")
+        return 1
+    trace_id, status = send_test_trace(
+        settings.respan_api_key, transport=transport, endpoint=DEFAULT_ENDPOINT
+    )
+    if isinstance(status, int) and 200 <= status < 300:
+        console.print(f"Respan accepted the test trace: {trace_id}", markup=False)
+        return 0
+    print_error(f"Respan trace-check failed: {status}")
+    return 1
+
+
+@app.command(help="Verify the Respan API key and trace endpoint without a model call.")
+def trace_check(ctx: typer.Context) -> None:
+    """Send a tiny trace directly to Respan."""
+    try:
+        settings = load_settings()
+    except ConfigError as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from None
+    context_object = ctx.obj if isinstance(ctx.obj, dict) else {}
+    transport = context_object.get("trace_transport")
+    exit_code = _run_trace_check(settings, transport)
+    if exit_code:
+        raise typer.Exit(code=exit_code)
 
 
 def main() -> None:

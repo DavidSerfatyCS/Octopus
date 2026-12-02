@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from octopus import client as model_client
 from octopus.agent import run_agent
@@ -10,6 +11,7 @@ from octopus.diff_edit import handle_diff_request
 from octopus.session import Session
 from octopus.single_file import handle_single_file_request
 from octopus.ui import console, print_error
+from octopus.tracing import RespanObserver
 from octopus.workspace import WorkspaceError, resolve_in_workspace
 
 PROMPT = "octopus> "
@@ -68,7 +70,12 @@ def _terminal_confirm(prompt: str) -> bool:
     return _parse_confirmation(answer)
 
 
-def handle_request_with_model(session: Session, text: str) -> None:
+def handle_request_with_model(
+    session: Session,
+    text: str,
+    *,
+    observer_factory: Callable[..., Any] | None = None,
+) -> None:
     """Send a request through the real OpenRouter client.
 
     The session's edit mode picks the handler: whole-file JSON, a unified diff
@@ -77,13 +84,39 @@ def handle_request_with_model(session: Session, text: str) -> None:
     """
     if session.edit_mode == "agent":
         confirm = (lambda _prompt: True) if session.auto_edits else _terminal_confirm
+        observer = None
+        if session.settings is not None and session.settings.respan_api_key:
+            factory = observer_factory or RespanObserver
+            observer = factory(
+                session.settings.respan_api_key,
+                session.model,
+                text,
+            )
+        else:
+            console.print(
+                "[dim]Respan tracing off (no RESPAN_API_KEY).[/dim]",
+                markup=False,
+            )
         run_agent(
             session,
             text,
             model_client,
             confirm=confirm,
             limit=session.max_model_calls,
+            observer=observer,
         )
+        if observer is not None:
+            status = getattr(observer, "last_status", None)
+            state = (
+                "sent"
+                if isinstance(status, int) and 200 <= status < 300
+                else f"not sent: {status or 'unknown'}"
+            )
+            console.print(
+                f"Respan trace: {observer.trace_id} ({state})",
+                markup=False,
+                highlight=False,
+            )
         return
     if session.edit_mode == "diff":
         handle_diff_request(session, text, model_client, _terminal_confirm)

@@ -240,12 +240,16 @@ def test_observer_receives_model_and_tool_events(tmp_path):
         def __init__(self):
             self.model_events = []
             self.tool_events = []
+            self.outcomes = []
 
         def on_model_call(self, index, messages, result):
             self.model_events.append((index, messages, result))
 
-        def on_tool_call(self, index, tool_call, result):
-            self.tool_events.append((index, tool_call, result))
+        def on_tool_call(self, index, tool_call, result, model_call_index, duration_seconds):
+            self.tool_events.append((index, tool_call, result, model_call_index, duration_seconds))
+
+        def on_run_end(self, outcome):
+            self.outcomes.append(outcome)
 
     observer = RecordingObserver()
     client = FakeChatClient([make_reply(None, read_call()), make_reply("Done")])
@@ -261,6 +265,9 @@ def test_observer_receives_model_and_tool_events(tmp_path):
     assert outcome.stop_reason == "finished"
     assert [event[0] for event in observer.model_events] == [1, 2]
     assert [event[0] for event in observer.tool_events] == [1]
+    assert observer.tool_events[0][3] == 1
+    assert observer.tool_events[0][4] >= 0
+    assert observer.outcomes == [outcome]
     assert observer.model_events[0][1][1] == {"role": "user", "content": "read it"}
 
 
@@ -270,6 +277,9 @@ def test_observer_errors_do_not_interrupt_agent(tmp_path):
             raise RuntimeError("observer unavailable")
 
         def on_tool_call(self, *_args):
+            raise RuntimeError("observer unavailable")
+
+        def on_run_end(self, *_args):
             raise RuntimeError("observer unavailable")
 
     client = FakeChatClient([make_reply(None, read_call()), make_reply("Done")])

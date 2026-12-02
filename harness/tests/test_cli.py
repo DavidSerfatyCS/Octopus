@@ -4,6 +4,7 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
+import httpx
 from rich.console import Console
 from typer.testing import CliRunner
 
@@ -125,3 +126,46 @@ def test_missing_api_key_exits_cleanly(monkeypatch, tmp_path):
     result = runner.invoke(app, ["-w", str(tmp_path)])
     assert result.exit_code == 1
     assert "OPENROUTER_API_KEY" in result.output
+
+
+def test_trace_check_sends_mocked_trace_without_model_call(monkeypatch):
+    settings = Settings(
+        openrouter_api_key="not-used",
+        openrouter_base_url="https://openrouter.invalid/api/v1",
+        respan_api_key="respan-test-secret",
+        default_model="test/model",
+        max_model_calls=5,
+        test_timeout_seconds=5,
+    )
+    requests = []
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    transport = httpx.MockTransport(
+        lambda request: (requests.append(request), httpx.Response(202))[1]
+    )
+
+    result = runner.invoke(app, ["trace-check"], obj={"trace_transport": transport})
+
+    assert result.exit_code == 0
+    assert "Respan accepted the test trace:" in result.output
+    assert len(requests) == 1
+    assert requests[0].headers["Authorization"] == "Bearer respan-test-secret"
+    assert "respan-test-secret" not in requests[0].content.decode()
+    assert "chat/completions" not in requests[0].url.path
+    assert "trace-check" in runner.invoke(app, ["--help"]).output
+
+
+def test_trace_check_requires_respan_key(monkeypatch):
+    settings = Settings(
+        openrouter_api_key="not-used",
+        openrouter_base_url="https://openrouter.invalid/api/v1",
+        respan_api_key=None,
+        default_model="test/model",
+        max_model_calls=5,
+        test_timeout_seconds=5,
+    )
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+
+    result = runner.invoke(app, ["trace-check"])
+
+    assert result.exit_code == 1
+    assert "RESPAN_API_KEY is not set" in result.output

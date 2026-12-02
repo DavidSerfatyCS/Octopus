@@ -62,12 +62,12 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 - **Clips:**
   - `TODO: record m4_repair_loop.mp4` — run Octopus on a buggy function with a unit test, show the test command, the failure message sent back to the model, the generated patch, and the final passing test count.
 - **What is on screen:**
-  - M3 Task 1–2 foundation (`39bdbec`, `b130620`, **262 passed, 4 skipped** on Windows): `tools.py` exposes `read_file` and `apply_diff` with strict validation, workspace-only paths, secrets/`.git`/`.venv` refused, 20,000-char read cap, per-run SHA-256 "read first" stale check, user confirmation, and all-or-nothing patching; `agent.py` runs the tool loop, answers each call with its matching `tool_call_id`, and prints one line per tool call.
-  - `TODO`: fill in test-runner + repair-loop screen flow after M3 Task 3 (`/mode agent`) and M4 (isolated test runner + repair loop) are built.
+  - M3 Task 1–3 foundation (`39bdbec`, `b130620`, `b87896d`, **273 passed, 4 skipped** on Windows): `tools.py` exposes `read_file` and `apply_diff` with strict validation, workspace-only paths, secrets/`.git`/`.venv` refused, 20,000-char read cap, per-run SHA-256 "read first" stale check, user confirmation, and all-or-nothing patching; `agent.py` runs the tool loop; REPL `/mode agent` runs with the request alone, `/edits ask|auto` (or `--auto-edits`) toggles `[y/N]` approval vs automatic workspace-only edits (`octopus[agent]>` / `octopus[agent:auto]>`), and Ctrl+C cancels a run without exiting the session.
+  - `TODO`: fill in test-runner + repair-loop screen flow after M3 Task 4 (Respan traces) and M4 (isolated test runner + repair loop) are built.
 - **Narration (~30s):**
   > "TODO: draft narration once M3 and M4 are implemented."
 - **Key numbers to say out loud:**
-  - M3 Task 2 harness tests: **262 passed, 4 skipped** on Windows (20,000-char read cap, 2 native tools: `read_file`, `apply_diff`).
+  - M3 Task 3 harness tests: **273 passed, 4 skipped** on Windows (20,000-char read cap, 2 native tools: `read_file`, `apply_diff`).
   - `TODO`: test command, initial failure count, repair iterations, final pass count.
 
 ---
@@ -109,7 +109,7 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
   - `TODO: record m7_call_limit.mp4` — `--max-calls` stop with count and reason visible.
   - `TODO: record m7_own_feature.mp4` — own feature demonstrated on a real task.
 - **What is on screen:**
-  - Low call-limit stop (built in M3 Task 2 `agent.py`, `b130620`): enforces a per-run model-call limit, stops BEFORE executing tools requested on the last allowed call (never makes call `limit + 1`), prints one line per tool call, then `Limit: N | Calls: k | Stopped: finished|call limit reached|model error: ...` and `Tokens in/out | Elapsed | Cost`.
+  - Low call-limit stop (built in M3 Task 2–3 `agent.py`/`repl.py`, `b130620`, `b87896d`): in `/mode agent`, `--max-calls` applies per agent run, stops BEFORE executing tools requested on the last allowed call (never makes call `limit + 1`), prints one line per tool call, then `Limit: N | Calls: k | Stopped: finished|call limit reached|model error: ...` and `Tokens in/out | Elapsed | Cost`. Also shows the `/edits ask|auto` (`octopus[agent]>` vs `octopus[agent:auto]>`) choice.
   - `TODO`: fill in acceptance test, two-model comparison, and own feature after M7 is built.
 - **Narration (~35s):**
   > "TODO: draft narration once M7 is implemented."

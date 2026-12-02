@@ -40,7 +40,9 @@ Task 1 (`39bdbec`) implemented `tools.py`, giving the model two native tools thr
 
 Task 2 (`b130620`, `Add tool-using agent loop`) implemented `agent.py` to run the tool-calling loop. It passes `read_file` and `apply_diff` to the model, executes each requested tool call and returns its result with the matching `tool_call_id`, and enforces a strict per-run model-call limit: if the model still requests tool calls on the last allowed call, the loop stops before executing them so it never makes call `limit + 1`. Each run prints one line per tool call followed by `Limit: N | Calls: k | Stopped: finished|call limit reached|model error: ...` and `Tokens in/out | Elapsed | Cost` (showing `unavailable` when any metric is missing). An observer hook is also wired in `agent.py` for Respan trace reporting in Task 4.
 
-Measured results for Milestone 3 so far: after Task 2, the harness test suite stands at 262 passing tests and 4 skipped tests on Windows (up from 248 after Task 1). Task 3 (`/mode agent` in the REPL with approve-each versus `/edits auto`) and Task 4 (Respan trace integration) are upcoming and not measured yet.
+Task 3 (`b87896d`, `Wire agent mode into the REPL`) integrated the agent loop into the interactive REPL and CLI. Running `/mode agent` executes the tool loop from the user's request alone without requiring file names or contents upfront. Users can toggle between approving every patch (`[y/N]`) and automatic workspace-only edits using `/edits ask|auto` (or `--auto-edits` on `octopus start`), reflected in the `octopus[agent]>` and `octopus[agent:auto]>` prompts. In agent mode, `--max-calls` enforces the per-run limit, and pressing `Ctrl+C` cancels the active run without exiting the REPL session.
+
+Measured results for Milestone 3 so far: after Task 3, the harness test suite stands at 273 passing tests and 4 skipped tests on Windows (up from 248 after Task 1 and 262 after Task 2). Task 4 (sending `model call -> tool call` traces to Respan's OTLP endpoint with its own key, plus a zero-cost `octopus trace-check` command) is next and not measured yet.
 
 ## Upcoming Milestones (M4–M7)
 
