@@ -23,3 +23,15 @@ Later these feed a NotebookLM prompt for the video.
 | 4 | M2 | `video-assets/m2-01-compare-table.mp4` | Real `octopus compare` run: the request, the diff preview, the final table whole vs diff (Edit, Check, output tokens, elapsed, cost, calls) | `cd C:\Users\david\playground\Octopus`, `.venv\Scripts\activate`, then `octopus compare --workspace demo --file portfolio.py --check acceptance\compare_largest_holding.py 'After the total, print one final line in the format: Largest holding: NAME $VALUE (value with 2 decimals, no thousands separator). NAME is the single holding with the highest value, using the same names as the existing output lines (ticker, symbol or deposit name).'` |
 | 5 | M2 | `video-assets/m2-02-diff-preview.mp4` | REPL in diff mode: `/mode diff portfolio.py`, the same request, colored diff preview, answer `y`, file changed, then run `python demo\portfolio.py samples\portfolio.json samples\prices.csv` showing the new line | `octopus -w demo`, `/mode diff portfolio.py`, same request text, `y`, `/exit`; afterwards run `git restore demo/portfolio.py` to keep the baseline |
 | 6 | M2 | `video-assets/m2-03-bad-patch.mp4` | A patch that does not apply is rejected and the file stays byte-identical | Not recorded yet: Guía will script it with FakeChatClient (no API cost) after 4 and 5 |
+
+### Real numbers (M2 compare, DeepSeek v4 Flash, same request on both modes)
+| Metric | whole | diff |
+|---|---|---|
+| Edit | applied | applied |
+| Check | pass | pass |
+| Output tokens | 1125 | 378 |
+| Elapsed | 3.56 s | 2.64 s |
+| Cost | $0.000334 | $0.000101 |
+| Calls | 1 | 1 |
+
+Earlier real diff-mode attempt (before Task 4d): rejected twice (missing '--- ' header, then wrong hunk counts), 1451/93 tokens, $0.000141, file left intact. Fixed by deriving hunk counts from the body.
