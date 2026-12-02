@@ -5,19 +5,28 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from octopus import client as model_client
+from octopus.diff_edit import handle_diff_request
 from octopus.session import Session
 from octopus.single_file import handle_single_file_request
 from octopus.ui import console, print_error
+from octopus.workspace import WorkspaceError, resolve_in_workspace
 
 PROMPT = "octopus> "
+DIFF_PROMPT = "octopus[diff]> "
 BLOCK_DELIMITER = '"""'
 EXIT_COMMANDS = frozenset({"/exit", "/quit", "exit", "quit"})
 PREVIEW_MODES = frozenset({"full", "short"})
+CONFIRM_YES = frozenset({"y", "yes"})
 
 
-def _read_input() -> str:
-    """Read one line from the shared console."""
-    return console.input(PROMPT)
+def _prompt_for(session: Session) -> str:
+    """Return the REPL prompt that matches the session's edit mode."""
+    return DIFF_PROMPT if session.edit_mode == "diff" else PROMPT
+
+
+def _read_input(session: Session) -> str:
+    """Read one line from the shared console with the mode-aware prompt."""
+    return console.input(_prompt_for(session), markup=False)
 
 
 def _read_block(read_input: Callable[[], str]) -> str | None:
@@ -39,12 +48,31 @@ def _read_block(read_input: Callable[[], str]) -> str | None:
         lines.append(line)
 
 
+def _parse_confirmation(answer: str) -> bool:
+    """Accept only an explicit yes; every other answer means no."""
+    return answer.strip().lower() in CONFIRM_YES
+
+
+def _terminal_confirm(prompt: str) -> bool:
+    """Ask for a y/N confirmation; EOF, Ctrl+C and anything else mean no."""
+    try:
+        answer = console.input(f"{prompt} ", markup=False)
+    except (EOFError, KeyboardInterrupt):
+        console.print()
+        return False
+    return _parse_confirmation(answer)
+
+
 def handle_request_with_model(session: Session, text: str) -> None:
     """Send a request through the real OpenRouter client.
 
-    Kept as a thin wrapper so ``run_repl`` has a default handler while tests
-    can still inject their own ``handle_request``.
+    The session's edit mode picks the handler: whole-file JSON or a unified
+    diff for the current file. Kept as a thin wrapper so ``run_repl`` has a
+    default handler while tests can still inject their own ``handle_request``.
     """
+    if session.edit_mode == "diff":
+        handle_diff_request(session, text, model_client, _terminal_confirm)
+        return
     handle_single_file_request(session, text, model_client)
 
 
@@ -54,6 +82,7 @@ def _print_help() -> None:
         "Available commands:\n"
         "  /help            Show this help\n"
         "  /reset           Forget the conversation and the current file\n"
+        "  /mode whole|diff [file]  Show or switch the edit mode\n"
         "  /preview full    Show the whole proposed file in the preview\n"
         "  /preview short   Show only the first 30 lines (default)\n"
         "  /exit            End the session\n"
@@ -75,10 +104,49 @@ def _set_preview_mode(session: Session, argument: str) -> None:
     console.print(f"[dim]Preview: {argument}.[/dim]")
 
 
+def _set_edit_mode(session: Session, argument: str) -> None:
+    """Show the edit mode, or switch it to whole/diff for one file."""
+    if not argument:
+        filename = session.current_file or "none"
+        console.print(f"[dim]Mode: {session.edit_mode}, file: {filename}[/dim]")
+        return
+
+    parts = argument.split(maxsplit=1)
+    mode = parts[0].lower()
+    filename = parts[1].strip() if len(parts) == 2 else None
+
+    if mode == "whole" and filename is None:
+        session.edit_mode = "whole"
+        console.print("[dim]Edit mode: whole.[/dim]")
+        return
+
+    if mode == "diff":
+        target = filename if filename is not None else session.current_file
+        if target is None:
+            print_error("Diff mode needs a file; use /mode diff <file>.")
+            return
+        if filename is not None:
+            try:
+                path = resolve_in_workspace(session.workspace, filename)
+            except WorkspaceError as exc:
+                print_error(f"Cannot use {filename!r} for diff mode: {exc}")
+                return
+            if not path.is_file():
+                print_error(f"No such file in the workspace: {filename}")
+                return
+        session.current_file = target
+        session.edit_mode = "diff"
+        console.print(f"[dim]Edit mode: diff ({target}).[/dim]")
+        return
+
+    print_error("Usage: /mode whole|diff [file]")
+
+
 def _reset_session(session: Session) -> None:
-    """Forget the compact history and the file being developed."""
+    """Forget the compact history, the file being developed and the mode."""
     session.history.clear()
     session.current_file = None
+    session.edit_mode = "whole"
     console.print("[dim]Session reset.[/dim]")
 
 
@@ -95,24 +163,26 @@ def _error_line(exc: Exception) -> str:
 
 def run_repl(
     session: Session,
-    read_input: Callable[[], str] = _read_input,
+    read_input: Callable[[], str] | None = None,
     handle_request: Callable[[Session, str], None] = handle_request_with_model,
 ) -> None:
     """Run the interactive loop until the user exits.
 
     ``read_input`` and ``handle_request`` are injectable so the loop can be
-    tested without a terminal or a model.
+    tested without a terminal or a model. Without an injected reader the
+    prompt follows the session's edit mode.
     """
+    read = read_input if read_input is not None else lambda: _read_input(session)
     while True:
         try:
-            text = read_input()
+            text = read()
         except (EOFError, KeyboardInterrupt):
             _print_goodbye()
             return
 
         if text.strip() == BLOCK_DELIMITER:
             try:
-                block = _read_block(read_input)
+                block = _read_block(read)
             except EOFError:
                 _print_goodbye()
                 return
@@ -120,7 +190,8 @@ def run_repl(
                 continue
             text = block
         else:
-            command = text.strip().lower()
+            stripped = text.strip()
+            command = stripped.lower()
             if not command:
                 continue
             if command in EXIT_COMMANDS:
@@ -131,6 +202,9 @@ def run_repl(
                 continue
             if command == "/reset":
                 _reset_session(session)
+                continue
+            if command == "/mode" or command.startswith("/mode "):
+                _set_edit_mode(session, stripped[len("/mode") :].strip())
                 continue
             if command == "/preview" or command.startswith("/preview "):
                 _set_preview_mode(session, command[len("/preview") :].strip())

@@ -36,15 +36,18 @@ and no code fences:
 --- a/<name>
 +++ b/<name>
 @@ -<start>,<count> +<start>,<count> @@
-<context line>
+ <context line>
 -<removed line>
 +<added line>
 
 Rules:
 - Use the exact file name from the request in both header lines, with the a/
   and b/ prefixes.
-- Every @@ hunk must start and end with 3 lines of unchanged context, and the
-  counts in the header must match the lines in the hunk exactly.
+- Every context line starts with exactly ONE space, so a context line looks like
+  " <context line>".
+- Every @@ hunk must start and end with up to 3 lines of unchanged context
+  (fewer at the start or end of the file), and the counts in the header must
+  match the lines in the hunk exactly.
 - Change only what the request asks for; never rewrite the whole file and never
   return JSON.
 """

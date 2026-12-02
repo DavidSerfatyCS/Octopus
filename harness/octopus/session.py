@@ -19,7 +19,9 @@ class Session:
     ``current_file`` is the relative name of the file being developed, or
     ``None`` before the first successful write. ``model_calls`` counts every
     request sent to the model, including retries. ``preview_mode`` is either
-    ``"short"`` (first 30 lines) or ``"full"``.
+    ``"short"`` (first 30 lines) or ``"full"``. ``edit_mode`` is either
+    ``"whole"`` (the model returns the complete file) or ``"diff"`` (the model
+    returns a unified diff for ``current_file``).
     """
 
     model: str
@@ -30,3 +32,4 @@ class Session:
     model_calls: int = 0
     current_file: str | None = None
     preview_mode: str = "short"
+    edit_mode: str = "whole"

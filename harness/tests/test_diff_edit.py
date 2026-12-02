@@ -10,6 +10,7 @@ from octopus.client import ChatResult
 from octopus.config import Settings
 from octopus.diff_edit import handle_diff_request, parse_diff_reply
 from octopus.fake_client import FakeChatClient
+from octopus.prompts import DIFF_SYSTEM_PROMPT
 from octopus.session import Session
 
 MODEL = "test/model"
@@ -290,3 +291,11 @@ def test_parse_rejects_reply_without_headers():
         parse_diff_reply("just some prose")
 
     assert "unified diff" in str(excinfo.value)
+
+
+def test_diff_prompt_shows_one_space_context_and_flexible_context():
+    assert "\n <context line>\n" in DIFF_SYSTEM_PROMPT
+    assert "starts with exactly ONE space" in DIFF_SYSTEM_PROMPT
+    assert "up to 3 lines of unchanged context" in DIFF_SYSTEM_PROMPT
+    assert "fewer at the start or end of the file" in DIFF_SYSTEM_PROMPT
+    assert "with 3 lines of unchanged context" not in DIFF_SYSTEM_PROMPT
