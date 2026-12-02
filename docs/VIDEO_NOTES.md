@@ -5,6 +5,9 @@ Later these feed a NotebookLM prompt for the video.
 
 | # | Milestone | File name | What it shows | Key numbers / notes |
 |---|-----------|-----------|---------------|---------------------|
+| 1 | M1 | `1 . M1 recording Symbol expected error .mp4` | First attempt: model guessed the JSON format (no file access in M1) | Optional; motivates tools in M3 |
+| 2 | M1 | `2. M1 After solving the output error .mp4` | Fix via follow-up request | Optional |
+| 3 | M1 | `m1 Final use this. .mp4` | Clean run: banner + model, create portfolio.py, run v1, follow-up adds deposits | v1: $5,000.00, 40/60. v2: $15,201.67, 13.16/19.73/67.11 |
 
 ## Required video moments (from the assignment)
 1. Launch: harness name + model choice visible. Early commit: one request producing one file, run on your input.

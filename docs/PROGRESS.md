@@ -34,7 +34,7 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
 
 ## Status
 - [x] Repo cloned, base structure, .env/.env.example, AGENTS.md
-- [ ] M1 — create a program in one file
+- [x] M1 — create a program in one file
   - [x] Task 1: package scaffold + config loading
   - [x] Task 2: Typer entry point + banner (harness tests: `pip install -e "harness[dev]"` then `pytest harness`)
   - [x] Task 3: REPL loop
@@ -42,7 +42,8 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 5: system prompt + JSON parsing (fix: json.loads strict=False)
   - [x] Task 6: safe write inside workspace
   - [x] Task 7: follow-up request with history (108 tests pass on Linux; 3 symlink tests skip on Windows)
-  - [ ] Real run + video clips (inputs in `samples/`, expected values in `samples/EXPECTED.md`)
+  - [x] Real run + video clips (inputs in `samples/`, expected values in `samples/EXPECTED.md`) — output matches; tag `m1`
+  - [x] Extra: multi-line `"""` blocks, 30-line preview, `/preview full|short`
 - [ ] M2 — diffs + whole-file vs diff comparison
 - [ ] M3 — native tool calls, call limit, Respan traces
 - [ ] M4 — unit tests tool, isolated test environment, repair loop
