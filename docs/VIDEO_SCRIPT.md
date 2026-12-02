@@ -29,21 +29,24 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 ## Moment 2 — M2: Diff Mode, Whole-File vs Diff Comparison & Bad Patch Safety
 
 - **Required moment:** Diff for a follow-up change + whole-file vs diff results (output size, time). Bad patch -> file stays intact.
-- **Status:** M2 Tasks 1–4d complete (`Tolerate wrong hunk counts and headerless diffs`, **213 passed, 4 skipped** on Windows); Task 5 (`m2-01-compare-table.mp4` and `m2-02-diff-preview.mp4` real runs) pending.
+- **Status:** M2 Tasks 1–4d complete (`Tolerate wrong hunk counts and headerless diffs`, **213 passed, 4 skipped** on Windows); first real `octopus compare` run complete and logged; Task 4e (`m2-03` bad-patch demo script, no API cost) in progress; `m2-02-diff-preview.mp4` pending.
 - **Clips:**
-  - `TODO: record m2-01-compare-table.mp4` — run `.venv\Scripts\octopus compare --workspace demo --file portfolio.py --check acceptance\compare_largest_holding.py "<request>"` to capture the side-by-side Rich table (`Metric | whole | diff`: Edit, Check, Output tokens, Elapsed, Cost, Calls).
+  - Compare table screenshot supplied by Amo (filename not yet set; suggested `m2-01-compare-table.png` — TODO: confirm final filename / record `m2-01-compare-table.mp4` if video needed).
   - `TODO: record m2-02-diff-preview.mp4` — run `.venv\Scripts\octopus -w demo`, switch with `/mode diff portfolio.py`, send the follow-up change, show the `octopus[diff]>` prompt, colored diff preview, `y` confirmation, and updated program output.
-  - `TODO: record m2-03-bad-patch.mp4` — trigger a bad or stale patch (e.g. file modified externally before confirm, or non-matching hunk twice) and show that `portfolio.py` remains byte-identical.
+  - `TODO: record m2-03-bad-patch.mp4` — run the Task 4e bad-patch demo script (no API cost) to show a failed/stale patch leaving `portfolio.py` byte-identical.
 - **What is on screen:**
   1. Switching to `/mode diff portfolio.py` (showing `octopus[diff]>` prompt) and requesting a follow-up edit.
   2. Unified diff preview + `[y/N]` confirmation prompt.
   3. `octopus compare` running the exact same request on two isolated temp copies of the workspace (whole-file vs diff) and running an external check script on each, printing the Rich comparison table.
   4. A failed/stale patch attempt where the all-or-nothing patch engine (`patching.py`) or SHA-256 stale check (`diff_edit.py`) rejects the edit and leaves the file untouched.
-- **Narration (~35s, update numbers after Task 5):**
-  > "Rewriting an entire file for a small edit wastes tokens and risks accidental changes. In Milestone 2, I added unified-diff mode: the model returns only a patch, Octopus previews it, asks for confirmation, and verifies a SHA-256 hash so stale edits are rejected. Using `octopus compare`, I ran the exact same change on two isolated workspace copies—whole-file versus diff—and verified both with an external check script. Whole-file used TODO output tokens in TODO seconds, while diff used TODO output tokens in TODO seconds. And when a patch doesn't match or the file changed underneath, the all-or-nothing engine aborts and leaves the file completely intact."
+- **Narration (~35s):**
+  > "Rewriting an entire file for a small edit wastes tokens and risks accidental changes. In Milestone 2, I added unified-diff mode: the model returns only a patch, Octopus previews it, asks for confirmation, and verifies a SHA-256 hash so stale edits are rejected. Using `octopus compare`, I ran the exact same change on two isolated workspace copies—whole-file versus diff—and verified both with an external check script. Both applied and passed in one call: whole-file used 1,125 output tokens in 3.56 seconds for $0.000334, while diff used 378 output tokens in 2.64 seconds for $0.000101—roughly three times fewer tokens and 3.3 times cheaper. And when a patch doesn't match or the file changed underneath, the all-or-nothing engine aborts and leaves the file completely intact."
 - **Key numbers to say out loud:**
   - Baseline whole-file (M1): **~850–1,850 output tokens**, **3–6 s**, **~$0.0003–0.0005** per call.
-  - `TODO`: add M2 `octopus compare` measured output tokens, elapsed time (incl. retries), cost, and check pass/fail for `whole` vs `diff`.
+  - Real `octopus compare` (DeepSeek v4 Flash, `'add a Largest holding line'`, 1 call each, both applied & passed check):
+    - Output tokens: **1,125** (whole) vs **378** (diff) — **~3x fewer**.
+    - Elapsed: **3.56 s** (whole) vs **2.64 s** (diff).
+    - Cost: **$0.000334** (whole) vs **$0.000101** (diff) — **~3.3x cheaper**.
   - M2 harness tests so far (after Task 4d): **213 passed, 4 skipped** on Windows.
   - Real diff-mode failure before Task 4d (DeepSeek v4 Flash): failed twice (missing `--- ` header, then wrong hunk header counts; **1,451/93 tokens**, **$0.000141**) and left `portfolio.py` untouched — genuine "bad patch leaves file intact" moment.
   - Lessons for the video:
