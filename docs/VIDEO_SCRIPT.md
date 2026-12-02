@@ -29,11 +29,11 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 ## Moment 2 — M2: Diff Mode, Whole-File vs Diff Comparison & Bad Patch Safety
 
 - **Required moment:** Diff for a follow-up change + whole-file vs diff results (output size, time). Bad patch -> file stays intact.
-- **Status:** M2 Tasks 1–4b complete (commit `73554cb`, 196 passed, 4 skipped on Windows); Task 4c (`acceptance/compare_largest_holding.py`) next; Task 5 (real run + clips) pending.
+- **Status:** M2 Tasks 1–4c complete + `compare` default-client wiring fix (`Use the client module as compare default`, **203 passed, 4 skipped** on Windows); Task 5 (`m2-01-compare-table.mp4` retry + real run clips) pending.
 - **Clips:**
-  - `TODO: record m2_diff_preview.mp4` — run `.venv\Scripts\octopus start`, switch with `/mode diff portfolio.py`, send a small follow-up change, show the `octopus[diff]>` prompt, colored diff preview, and `[y/N]` confirmation.
-  - `TODO: record m2_compare_table.mp4` — run `.venv\Scripts\octopus compare --file portfolio.py --check acceptance/compare_largest_holding.py "<request>"` to capture the side-by-side Rich table (`Metric | whole | diff`: Edit, Check, Output tokens, Elapsed, Cost, Calls).
-  - `TODO: record m2_bad_patch.mp4` — trigger a bad or stale patch (e.g. file modified externally before confirm, or non-matching hunk twice) and show that `portfolio.py` remains byte-identical.
+  - `TODO: record m2-01-compare-table.mp4` — run `.venv\Scripts\octopus compare --workspace demo --file portfolio.py --check acceptance\compare_largest_holding.py "<request>"` to capture the side-by-side Rich table (`Metric | whole | diff`: Edit, Check, Output tokens, Elapsed, Cost, Calls).
+  - `TODO: record m2-02-diff-preview.mp4` — run `.venv\Scripts\octopus -w demo`, switch with `/mode diff portfolio.py`, send the follow-up change, show the `octopus[diff]>` prompt, colored diff preview, `y` confirmation, and updated program output.
+  - `TODO: record m2-03-bad-patch.mp4` — trigger a bad or stale patch (e.g. file modified externally before confirm, or non-matching hunk twice) and show that `portfolio.py` remains byte-identical.
 - **What is on screen:**
   1. Switching to `/mode diff portfolio.py` (showing `octopus[diff]>` prompt) and requesting a follow-up edit.
   2. Unified diff preview + `[y/N]` confirmation prompt.
@@ -44,7 +44,8 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 - **Key numbers to say out loud:**
   - Baseline whole-file (M1): **~850–1,850 output tokens**, **3–6 s**, **~$0.0003–0.0005** per call.
   - `TODO`: add M2 `octopus compare` measured output tokens, elapsed time (incl. retries), cost, and check pass/fail for `whole` vs `diff`.
-  - M2 harness tests so far (after Task 4b): **196 passed, 4 skipped** on Windows.
+  - M2 harness tests so far (after `compare` default-wiring fix): **203 passed, 4 skipped** on Windows.
+  - Lesson for the video: the first real `octopus compare` attempt failed with 0 calls and $0 spent (`AttributeError: 'function' object has no attribute 'chat'`) because `compare` passed the `chat` function instead of the client module—a wiring bug hidden by `FakeChatClient` in unit tests until the first real run.
 
 ---
 
