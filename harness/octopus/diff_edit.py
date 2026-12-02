@@ -109,7 +109,7 @@ def _apply_reply(
     return diff_text, patched
 
 
-def _diff_stats(diff_text: str) -> tuple[int, int, int]:
+def diff_stats(diff_text: str) -> tuple[int, int, int]:
     """Count hunks, added lines and removed lines for the summary."""
     hunks = added = removed = 0
     for line in diff_text.splitlines():
@@ -124,9 +124,9 @@ def _diff_stats(diff_text: str) -> tuple[int, int, int]:
     return hunks, added, removed
 
 
-def _show_diff(diff_text: str) -> tuple[int, int]:
+def show_diff(diff_text: str) -> tuple[int, int]:
     """Preview the patch and its summary, returning the added/removed counts."""
-    hunks, added, removed = _diff_stats(diff_text)
+    hunks, added, removed = diff_stats(diff_text)
     console.print(
         Panel(
             Syntax(diff_text, "diff", word_wrap=False),
@@ -158,7 +158,7 @@ def _print_rejected_reply(reply: str) -> None:
         console.print("...", markup=False, highlight=False, style="dim")
 
 
-def _sha256(data: bytes) -> str:
+def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
@@ -197,7 +197,7 @@ def _current_version(session: Session, filename: str) -> str | None:
         data = resolve_in_workspace(session.workspace, filename).read_bytes()
     except (OSError, WorkspaceError):
         return None
-    return _sha256(data)
+    return sha256_bytes(data)
 
 
 def _outcome(
@@ -230,7 +230,7 @@ def handle_diff_request(
     if loaded is None:
         return EditOutcome(status="failed", reason="no existing file to patch")
     filename, original_bytes, original_content = loaded
-    version = _sha256(original_bytes)
+    version = sha256_bytes(original_bytes)
     messages = build_diff_messages(
         session.history, text, filename, original_content
     )
@@ -268,7 +268,7 @@ def handle_diff_request(
             _print_rejected_reply(retry_reply.content or "")
             return _outcome("failed", str(retry_exc), results)
 
-    added, removed = _show_diff(diff_text)
+    added, removed = show_diff(diff_text)
     if not confirm(f"Apply this patch to {filename}? [y/N]"):
         console.print(f"Patch not applied; {escape(filename)} unchanged.")
         return _outcome("declined", "patch not confirmed", results)
