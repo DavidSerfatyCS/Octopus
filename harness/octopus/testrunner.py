@@ -345,8 +345,10 @@ def run_tests(
         )
 
 
-def format_report(report: TestReport) -> str:
-    """Render a stable plain-text summary without interpreting test output."""
+def format_report(
+    report: TestReport, *, max_output_lines: int | None = None
+) -> str:
+    """Render a stable summary, optionally limiting only the test output tail."""
     lines = [
         f"Command: {report.command}",
         f"Test timeout: {report.timeout_seconds} s",
@@ -359,15 +361,24 @@ def format_report(report: TestReport) -> str:
         lines.extend(f"  {line}" for line in message_lines[:6])
     if report.status not in {"passed", "failed"}:
         lines.append(f"UNVERIFIED: {report.reason or report.status}")
+    if report.exit_code is None:
+        lines.append("Exit status: none")
+    else:
+        lines.append(f"Exit status: {report.exit_code}")
     if report.output:
         lines.append("Test output:")
-        lines.append(report.output)
+        output_lines = report.output.splitlines()
+        if max_output_lines is not None and len(output_lines) > max_output_lines:
+            output_lines = ["[... earlier output lines omitted ...]"] + output_lines[
+                -max_output_lines:
+            ]
+        lines.extend(output_lines)
     return "\n".join(lines)
 
 
 def print_report(report: TestReport) -> None:
     """Print a test report as untrusted literal text."""
-    console.print(Text(format_report(report)), soft_wrap=True)
+    console.print(Text(format_report(report, max_output_lines=20)), soft_wrap=True)
 
 
 def build_sandbox(*, runner: Runner | None = None) -> tuple[bool, str]:

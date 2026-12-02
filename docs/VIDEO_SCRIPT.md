@@ -64,12 +64,13 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
   - `TODO: record m4_repair_loop.mp4` — run Octopus on a buggy function with a unit test, show the test command, the failure message sent back to the model, the generated patch, and the final passing test count.
 - **What is on screen:**
   - M3 Task 1–4 (`39bdbec`, `b130620`, `b87896d`, `Add Respan traces for agent runs`, tagged `m3`, **284 passed, 4 skipped** on Windows): `tools.py` exposes `read_file` and `apply_diff` with strict validation, workspace-only paths, secrets/`.git`/`.venv` refused, 20,000-char read cap, per-run SHA-256 "read first" stale check, user confirmation, and all-or-nothing patching; `agent.py` runs the tool loop; REPL `/mode agent` runs with the request alone, `/edits ask|auto` (or `--auto-edits`) toggles `[y/N]` approval vs automatic workspace-only edits (`octopus[agent]>` / `octopus[agent:auto]>`), and Ctrl+C cancels a run without exiting the session.
-  - `TODO`: fill in test-runner + repair-loop screen flow after M4 (isolated test runner + repair loop) is built.
+  - M4 Task 1 (`caabb4a`, `Add isolated Docker test runner`, **304 passed, 4 skipped** on Windows, incl. 3 real container tests): `testrunner.py` runs `pytest` in a disposable Docker container (no network, no host env/secrets, workspace copy without `.env`/`.git`, memory/CPU/process limits, visible timeout) via `octopus sandbox-build` and `octopus test`. Hand-checked: failing test prints name + error (`'math is broken'`), infinite loop -> `timeout` / `UNVERIFIED` at 8 s, empty `demo/` -> `no_tests`.
+  - `TODO`: fill in test-tool + automatic rerun/repair-loop flow after M4 Task 2 (test tool + read-only tests) is built.
 - **Narration (~30s):**
   > "TODO: draft narration once M3 and M4 are implemented."
 - **Key numbers to say out loud:**
-  - M3 Task 4 harness tests: **284 passed, 4 skipped** on Windows (20,000-char read cap, 2 native tools: `read_file`, `apply_diff`, 10 s OTLP timeout).
-  - `TODO`: test command, initial failure count, repair iterations, final pass count.
+  - M4 Task 1 harness tests: **304 passed, 4 skipped** on Windows (including 3 real Docker container tests); 8 s visible timeout on infinite-loop check.
+  - `TODO`: test command, initial failure count, repair iterations, final pass count on `demo/` once M4 Task 2–5 are done.
 
 ---
 

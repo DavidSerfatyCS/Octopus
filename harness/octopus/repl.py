@@ -12,6 +12,7 @@ from octopus.session import Session
 from octopus.single_file import handle_single_file_request
 from octopus.ui import console, print_error
 from octopus.tracing import RespanObserver
+from octopus.testrunner import run_tests as run_test_suite
 from octopus.workspace import WorkspaceError, resolve_in_workspace
 
 PROMPT = "octopus> "
@@ -84,6 +85,10 @@ def handle_request_with_model(
     """
     if session.edit_mode == "agent":
         confirm = (lambda _prompt: True) if session.auto_edits else _terminal_confirm
+        test_runner = None
+        if session.settings is not None:
+            timeout_seconds = session.settings.test_timeout_seconds
+            test_runner = lambda: run_test_suite(session.workspace, timeout_seconds)
         observer = None
         if session.settings is not None and session.settings.respan_api_key:
             factory = observer_factory or RespanObserver
@@ -104,6 +109,7 @@ def handle_request_with_model(
             confirm=confirm,
             limit=session.max_model_calls,
             observer=observer,
+            test_runner=test_runner,
         )
         if observer is not None:
             status = getattr(observer, "last_status", None)

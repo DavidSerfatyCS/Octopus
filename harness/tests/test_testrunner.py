@@ -17,6 +17,7 @@ from octopus.config import DEFAULT_TEST_TIMEOUT_SECONDS
 from octopus.testrunner import (
     SANDBOX_IMAGE,
     TEST_COMMAND,
+    TestFailure,
     TestReport,
     build_sandbox,
     format_report,
@@ -211,6 +212,52 @@ def test_format_report_keeps_test_output_literal(tmp_path):
         failures=[], exit_code=1, output="[bold red]unsafe[/bold red]",
     )
     assert "[bold red]unsafe[/bold red]" in format_report(report)
+
+
+def test_long_output_keeps_failure_details_and_limits_only_output_tail(capsys):
+    from octopus.testrunner import print_report
+
+    report = TestReport(
+        "failed", "pytest", 5, failed=1,
+        failures=[TestFailure("test_example::test_broken", "expected 2, got 1")],
+        exit_code=1, output="\n".join(f"line {index}" for index in range(60)),
+    )
+    rendered = format_report(report)
+    assert "Exit status: 1" in rendered
+    assert "FAIL: test_example::test_broken" in rendered
+    assert "expected 2, got 1" in rendered
+    print_report(report)
+    screen = capsys.readouterr().out.splitlines()
+    assert "FAIL: test_example::test_broken" in screen
+    assert "  expected 2, got 1" in screen
+    output_start = screen.index("Test output:")
+    printed_output = screen[output_start + 1 :]
+    assert printed_output == ["[... earlier output lines omitted ...]"] + [
+        f"line {index}" for index in range(40, 60)
+    ]
+
+
+def test_long_could_not_run_output_keeps_unverified_reason(capsys):
+    from octopus.testrunner import print_report
+
+    report = TestReport(
+        "could_not_run", "pytest", 5, reason="sandbox unavailable", exit_code=None,
+        output="\n".join(f"diagnostic {index}" for index in range(60)),
+    )
+    print_report(report)
+    screen = capsys.readouterr().out.splitlines()
+    assert "UNVERIFIED: sandbox unavailable" in screen
+    assert "Exit status: none" in screen
+    output_start = screen.index("Test output:")
+    assert screen[output_start + 1 :] == [
+        "[... earlier output lines omitted ...]"
+    ] + [f"diagnostic {index}" for index in range(40, 60)]
+
+
+def test_report_marks_unavailable_exit_status():
+    assert "Exit status: none" in format_report(
+        TestReport("could_not_run", "pytest", 5)
+    )
 
 
 def test_cli_commands_and_test_does_not_require_openrouter_key(tmp_path, monkeypatch):

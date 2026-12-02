@@ -66,3 +66,10 @@ the exact file contents you read, with unified diff headers
 diffing it; never guess file contents. If a tool returns an ERROR, fix the call
 and try again. When the work is done, reply with a short plain summary and no
 tool call."""
+
+AGENT_TEST_SYSTEM_PROMPT = (
+    "Tests are available: use run_tests to inspect failures; the harness "
+    "reruns the full suite after every successful edit. Never edit tests or "
+    "test configuration. Fix the program and give a short summary only after "
+    "seeing the test results."
+)

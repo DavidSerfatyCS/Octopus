@@ -46,6 +46,14 @@ Task 4 (`Add Respan traces for agent runs`) implemented `tracing.py`, sending on
 
 Measured results for Milestone 3: Milestone 3 is finished and tagged `m3` (`Mark M3 done`), with the harness test suite at 284 passing tests and 4 skipped tests on Windows (up from 248 after Task 1, 262 after Task 2, and 273 after Task 3). In the real DeepSeek v4 Flash agent run, Octopus added the `Holdings: 3` line to `demo/portfolio.py`, verified by running it on `samples/`. The real Respan endpoint was verified with trace `867085a` (14.7 seconds total): the first `chat` span (2.57 seconds) called `tool read_file` on `portfolio.py` (1 ms), the second `chat` span called `tool apply_diff` (9.5 seconds, which reflects the user's `y/N` confirmation wait rather than model execution time), and the final `chat` span took 1.05 seconds. Media logged in `video-assets`: `m3-01-low-call-limit.mp4`, `m3-02-agent-run.mp4`, and `m3-03-respan-trace.png`.
 
-## Upcoming Milestones (M4–M7)
+## Milestone 4: Isolated Unit-Test Runner and Repair Loop (In Progress)
 
-Milestones 4 through 7 are planned and not implemented or measured yet: Milestone 4 will add an isolated unit-test tool and repair loop; Milestone 5 will add multi-file navigation and search tools; Milestone 6 will compare embedding search against grep; and Milestone 7 will benchmark two models (`deepseek/deepseek-v4-flash` vs `qwen/qwen3-coder-30b-a3b-instruct`), run acceptance tests, and demonstrate an original feature.
+The goal of Milestone 4 is to let Octopus run unit tests inside an isolated sandbox, automatically re-run tests after edits, and repair failing code without allowing the model to alter the tests.
+
+Task 1 (`caabb4a`, `Add isolated Docker test runner`) implemented `testrunner.py` and the `octopus sandbox-build` and `octopus test` CLI commands (no model calls). Tests run inside a disposable Docker container (`python:3.12-slim` with pinned `pytest` and a non-root user) with networking disabled, no host environment variables or secrets, a copied workspace excluding `.env` and `.git`, memory/CPU/process limits, and a visible timeout. Hand checks with Docker running confirmed that a failing test prints its test name and error (`'math is broken'`), an infinite loop hits `timeout` and reports `UNVERIFIED` at 8 seconds, and `demo/` (which has no tests yet) reports `no_tests`.
+
+Measured results for Milestone 4 so far: after Task 1, the harness test suite stands at 304 passing tests and 4 skipped tests on Windows, including 3 real Docker container integration tests. Task 2 (adding the test tool, automatic re-run after edits, and repair with tests read-only) is next, and no M4 video clips exist yet.
+
+## Upcoming Milestones (M5–M7)
+
+Milestones 5 through 7 are planned and not implemented or measured yet: Milestone 5 will add multi-file navigation and search tools; Milestone 6 will compare embedding search against grep; and Milestone 7 will benchmark two models (`deepseek/deepseek-v4-flash` vs `qwen/qwen3-coder-30b-a3b-instruct`), run acceptance tests, and demonstrate an original feature.

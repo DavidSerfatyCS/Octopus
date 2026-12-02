@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from octopus.diff_edit import diff_stats, sha256_bytes, show_diff
 from octopus.patching import PatchError, apply_unified_diff
+from octopus.testrunner import TEST_COMMAND, TestReport, format_report
 from octopus.workspace import WorkspaceError, resolve_in_workspace, write_file
 
 if TYPE_CHECKING:
@@ -58,6 +61,23 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
 ]
 
+RUN_TESTS_TOOL: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "run_tests",
+        "description": (
+            "Run the complete project test suite in the isolated sandbox. "
+            "This tool takes no arguments; the harness chooses the command and timeout."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False,
+        },
+    },
+}
+
 
 @dataclass(frozen=True)
 class ToolResult:
@@ -69,6 +89,7 @@ class ToolResult:
     ok: bool
     edited: bool
     path: str | None = None
+    test_report: TestReport | None = None
 
     def to_message(self) -> dict[str, str]:
         """Return the OpenAI-compatible message for this tool result."""
@@ -141,9 +162,63 @@ def _parse_arguments(
     for key in required_keys:
         if not isinstance(arguments[key], str):
             return None, f"argument {key!r} must be a string."
-    if not arguments["path"].strip():
+    if "path" in required_keys and not arguments["path"].strip():
         return None, "argument 'path' must not be empty."
     return arguments, None
+
+
+def _is_test_or_config_path(relative_path: str) -> bool:
+    """Match test code and common test-runner configuration paths."""
+    normalized = relative_path.replace("\\", "/").strip("/")
+    parts = [part.casefold() for part in normalized.split("/") if part]
+    if any(part in {"test", "tests"} for part in parts):
+        return True
+    if not parts:
+        return False
+    filename = parts[-1]
+    return (
+        (filename.startswith("test_") and filename.endswith(".py"))
+        or filename.endswith("_test.py")
+        or filename
+        in {"conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"}
+    )
+
+
+def snapshot_test_files(workspace: Path) -> dict[str, str]:
+    """Hash test and runner-configuration files without following symlinks."""
+    root = workspace.resolve(strict=True)
+    snapshot: dict[str, str] = {}
+
+    def raise_walk_error(error: OSError) -> None:
+        raise error
+
+    for current, directories, files in os.walk(
+        root, topdown=True, followlinks=False, onerror=raise_walk_error
+    ):
+        current_path = Path(current)
+        relative_dir = current_path.relative_to(root).as_posix()
+        kept_directories: list[str] = []
+        for name in directories:
+            path = current_path / name
+            relative = f"{relative_dir}/{name}".strip("/")
+            if path.is_symlink():
+                if _is_test_or_config_path(relative):
+                    target = os.readlink(path).encode("utf-8", errors="replace")
+                    snapshot[relative + "/"] = hashlib.sha256(target).hexdigest()
+            else:
+                kept_directories.append(name)
+        directories[:] = kept_directories
+        for name in files:
+            path = current_path / name
+            relative = f"{relative_dir}/{name}".strip("/")
+            if not _is_test_or_config_path(relative):
+                continue
+            if path.is_symlink():
+                content = os.readlink(path).encode("utf-8", errors="replace")
+            else:
+                content = path.read_bytes()
+            snapshot[relative] = hashlib.sha256(content).hexdigest()
+    return snapshot
 
 
 def _relative_path(workspace: Path, target: Path) -> str:
@@ -211,12 +286,19 @@ def _apply_diff(
     diff: str,
     state: ToolState,
     confirm: Callable[[str], bool],
+    protect_tests: bool = False,
 ) -> ToolResult:
     """Validate freshness, preview, approve, and atomically apply a diff."""
     resolved = _resolve_tool_path(workspace, path)
     if isinstance(resolved, str):
         return _error(call_id, name, resolved)
     target, relative_path = resolved
+    if protect_tests and _is_test_or_config_path(relative_path):
+        return _error(
+            call_id,
+            name,
+            "tests and test configuration are read-only while the test runner is available.",
+        )
     if relative_path not in state.read_hashes:
         return _error(call_id, name, "read the file with read_file first.")
     if len(diff) > MAX_DIFF_CHARACTERS:
@@ -283,6 +365,9 @@ def _execute_tool_call(
     tool_call: object,
     state: ToolState,
     confirm: Callable[[str], bool],
+    *,
+    test_runner: Callable[[], TestReport] | None = None,
+    protect_tests: bool = False,
 ) -> ToolResult:
     """Validate and execute one model tool call without raising to the loop."""
     call_id, name, raw_arguments = _call_identity(tool_call)
@@ -291,6 +376,27 @@ def _execute_tool_call(
     raw_call_id = tool_call.get("id")
     if not isinstance(raw_call_id, str) or not raw_call_id:
         return _error("unknown", name, "tool call is missing a valid id.")
+    if name == "run_tests" and test_runner is not None:
+        arguments, error = _parse_arguments(raw_arguments, set())
+        if error is not None:
+            return _error(call_id, name, error)
+        try:
+            report = test_runner()
+        except Exception as exc:
+            report = TestReport(
+                status="could_not_run",
+                command=" ".join(TEST_COMMAND),
+                timeout_seconds=0,
+                reason=f"Test runner failed: {exc.__class__.__name__}.",
+            )
+        return ToolResult(
+            call_id,
+            name,
+            format_report(report),
+            True,
+            False,
+            test_report=report,
+        )
     if name not in {"read_file", "apply_diff"}:
         return _error(call_id, name, f"unknown tool name {name!r}.")
     required = {"path"} if name == "read_file" else {"path", "diff"}
@@ -310,6 +416,7 @@ def _execute_tool_call(
             arguments["diff"],
             state,
             confirm,
+            protect_tests,
         )
     except Exception:
         return _error(
@@ -324,9 +431,19 @@ def execute_tool_call(
     tool_call: object,
     state: ToolState,
     confirm: Callable[[str], bool],
+    *,
+    test_runner: Callable[[], TestReport] | None = None,
+    protect_tests: bool = False,
 ) -> ToolResult:
     """Return a tool result for every ordinary exception at the public boundary."""
     try:
-        return _execute_tool_call(session, tool_call, state, confirm)
+        return _execute_tool_call(
+            session,
+            tool_call,
+            state,
+            confirm,
+            test_runner=test_runner,
+            protect_tests=protect_tests,
+        )
     except Exception:
         return _error("unknown", "unknown", "tool execution failed.")

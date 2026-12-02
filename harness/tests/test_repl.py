@@ -15,6 +15,7 @@ from octopus.config import Settings
 from octopus.fake_client import FakeChatClient
 from octopus.repl import _parse_confirmation, _terminal_confirm, run_repl
 from octopus.session import Session
+from octopus.testrunner import TestReport
 
 
 def make_session(workspace: Path = Path(".")) -> Session:
@@ -566,6 +567,11 @@ def test_agent_handler_asks_and_applies_or_declines_patches(
         "input",
         answer,
     )
+    monkeypatch.setattr(
+        repl,
+        "run_test_suite",
+        lambda workspace, timeout: TestReport("passed", "pytest", timeout, passed=1),
+    )
 
     monkeypatch.setattr(repl, "model_client", FakeChatClient(agent_tool_results()))
     repl.handle_request_with_model(session, "change it")
@@ -593,6 +599,11 @@ def test_agent_auto_edits_applies_without_terminal_confirmation(
     session = make_agent_session(tmp_path)
     session.auto_edits = True
     monkeypatch.setattr(repl, "model_client", FakeChatClient(agent_tool_results()))
+    monkeypatch.setattr(
+        repl,
+        "run_test_suite",
+        lambda workspace, timeout: TestReport("passed", "pytest", timeout, passed=1),
+    )
 
     def fail_if_prompted(*_args, **_kwargs):
         raise AssertionError("auto edits must not ask for confirmation")
@@ -620,6 +631,11 @@ def test_agent_handler_sends_and_reports_respan_trace(monkeypatch, tmp_path, cap
     )
     requests = []
     monkeypatch.setattr(repl, "model_client", FakeChatClient(agent_tool_results()))
+    monkeypatch.setattr(
+        repl,
+        "run_test_suite",
+        lambda workspace, timeout: TestReport("passed", "pytest", timeout, passed=1),
+    )
 
     def observer_factory(api_key, model, request):
         from octopus.tracing import RespanObserver

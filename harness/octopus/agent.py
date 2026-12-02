@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol
 
 from octopus.client import ChatResult, ModelError
-from octopus.prompts import AGENT_SYSTEM_PROMPT
+from octopus.prompts import AGENT_SYSTEM_PROMPT, AGENT_TEST_SYSTEM_PROMPT
 from octopus.requests import (
     ModelClient,
     format_cost,
@@ -19,10 +19,19 @@ from octopus.requests import (
     optional_sum,
 )
 from octopus.session import Session
-from octopus.tools import TOOL_DEFINITIONS, ToolResult, ToolState, execute_tool_call
+from octopus.tools import (
+    RUN_TESTS_TOOL,
+    TOOL_DEFINITIONS,
+    ToolResult,
+    ToolState,
+    execute_tool_call,
+    snapshot_test_files,
+)
+from octopus.testrunner import TEST_COMMAND, TestReport, format_report, print_report
 from octopus.ui import console
 
 StopReason = Literal["finished", "call_limit", "model_error"]
+Verification = Literal["not_needed", "verified", "failing", "unverified"]
 
 
 @dataclass(slots=True)
@@ -37,6 +46,8 @@ class AgentOutcome:
     tool_results: list[ToolResult] = field(default_factory=list)
     final_text: str | None = None
     edited_files: list[str] = field(default_factory=list)
+    verification: Verification = "not_needed"
+    last_test_report: TestReport | None = None
 
 
 class AgentObserver(Protocol):
@@ -216,6 +227,39 @@ def _print_summary(outcome: AgentOutcome) -> None:
         highlight=False,
         soft_wrap=True,
     )
+    console.print(_verification_summary(outcome), markup=False, highlight=False)
+
+
+def _verification_summary(outcome: AgentOutcome) -> str:
+    """Describe whether the latest test run verifies the completed edits."""
+    report = outcome.last_test_report
+    if outcome.verification == "not_needed":
+        return "Verification: not needed (no edits)"
+    if report is None:
+        return "Verification: NOT verified (no test run after the latest edit)"
+    counts = (
+        f"Passed: {report.passed} | Failed: {report.failed} | "
+        f"Errors: {report.errors} | Skipped: {report.skipped}"
+    )
+    if outcome.verification == "verified":
+        return f"Verification: verified | {counts}"
+    if outcome.verification == "failing":
+        return f"Verification: failing | {counts}"
+    reason = report.reason or report.status
+    return f"Verification: NOT verified ({reason})"
+
+
+def _test_failure_report(session: Session, message: str) -> TestReport:
+    """Build a non-verified result when the harness cannot safely run tests."""
+    timeout = (
+        session.settings.test_timeout_seconds if session.settings is not None else 0
+    )
+    return TestReport(
+        status="could_not_run",
+        command=" ".join(TEST_COMMAND),
+        timeout_seconds=timeout,
+        reason=message,
+    )
 
 
 def _new_outcome(
@@ -249,6 +293,7 @@ def run_agent(
     confirm: Callable[[str], bool],
     limit: int | None = None,
     observer: AgentObserver | None = None,
+    test_runner: Callable[[], TestReport] | None = None,
 ) -> AgentOutcome:
     """Run a tool-using conversation, bounded by a per-run model-call limit."""
     run_limit = session.max_model_calls if limit is None else limit
@@ -258,6 +303,51 @@ def run_agent(
     tool_results: list[ToolResult] = []
     edited_files: list[str] = []
     outcome: AgentOutcome | None = None
+    edit_generation = 0
+    last_test_generation: int | None = None
+    last_test_report: TestReport | None = None
+    test_snapshot: dict[str, str] | None = None
+    test_snapshot_error: str | None = None
+    last_edit_message_index: int | None = None
+    last_edit_result_index: int | None = None
+
+    def guarded_test_run() -> TestReport:
+        """Run tests only while the initial test sources and config remain intact."""
+        if test_snapshot_error is not None:
+            return _test_failure_report(
+                session, f"Could not snapshot tests before the run: {test_snapshot_error}"
+            )
+        try:
+            before = snapshot_test_files(session.workspace)
+        except OSError as exc:
+            return _test_failure_report(
+                session, f"Could not inspect test files before running: {exc.__class__.__name__}."
+            )
+        if before != test_snapshot:
+            return _test_failure_report(
+                session,
+                "Test files or test configuration changed during this agent run; tests were not run.",
+            )
+        try:
+            report = test_runner() if test_runner is not None else _test_failure_report(
+                session, "No test runner is available."
+            )
+        except Exception as exc:
+            report = _test_failure_report(
+                session, f"Test runner failed: {exc.__class__.__name__}."
+            )
+        try:
+            after = snapshot_test_files(session.workspace)
+        except OSError as exc:
+            return _test_failure_report(
+                session, f"Could not verify test files after running: {exc.__class__.__name__}."
+            )
+        if after != test_snapshot:
+            return _test_failure_report(
+                session,
+                "Test files or test configuration changed during this agent run; test results are unverified.",
+            )
+        return report
 
     try:
         if session.settings is None:
@@ -271,11 +361,24 @@ def run_agent(
             )
             raise ValueError("Session settings are missing; cannot run agent.")
 
+        if test_runner is not None:
+            try:
+                test_snapshot = snapshot_test_files(session.workspace)
+            except OSError as exc:
+                test_snapshot_error = f"{exc.__class__.__name__}: {exc}"
+        system_prompt = AGENT_SYSTEM_PROMPT
+        if test_runner is not None:
+            system_prompt += "\n\n" + AGENT_TEST_SYSTEM_PROMPT
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": request},
         ]
         state = ToolState()
+        available_tools = (
+            [*TOOL_DEFINITIONS, RUN_TESTS_TOOL]
+            if test_runner is not None
+            else TOOL_DEFINITIONS
+        )
         while True:
             if calls >= run_limit:
                 outcome = _new_outcome(
@@ -297,7 +400,7 @@ def run_agent(
                     session.settings,
                     session.model,
                     messages,
-                    tools=TOOL_DEFINITIONS,
+                    tools=available_tools,
                 )
             except ModelError as exc:
                 detail = _one_line(str(exc)) or "model request failed."
@@ -360,15 +463,28 @@ def run_agent(
                     "tool_calls": normalized_calls,
                 }
             )
+            reply_edited = False
             for tool_call in normalized_calls:
                 tool_index += 1
                 _print_tool_event(calls, run_limit, tool_call)
                 tool_started = time.perf_counter()
                 try:
-                    tool_result = execute_tool_call(session, tool_call, state, confirm)
+                    tool_result = execute_tool_call(
+                        session,
+                        tool_call,
+                        state,
+                        confirm,
+                        test_runner=(guarded_test_run if test_runner is not None else None),
+                        protect_tests=test_runner is not None,
+                    )
                 finally:
                     tool_duration = time.perf_counter() - tool_started
                 tool_results.append(tool_result)
+                tool_result_index = len(tool_results) - 1
+                if tool_result.test_report is not None:
+                    last_test_report = tool_result.test_report
+                    last_test_generation = edit_generation
+                    print_report(tool_result.test_report)
                 if tool_result.edited and tool_result.path:
                     edited_files.append(tool_result.path)
                 _notify_tool(
@@ -376,6 +492,29 @@ def run_agent(
                 )
                 _print_tool_result(tool_result)
                 messages.append(tool_result.to_message())
+                if tool_result.edited:
+                    edit_generation += 1
+                    reply_edited = True
+                    last_edit_message_index = len(messages) - 1
+                    last_edit_result_index = tool_result_index
+
+            if test_runner is not None and reply_edited:
+                verification_report = guarded_test_run()
+                last_test_report = verification_report
+                last_test_generation = edit_generation
+                print_report(verification_report)
+                if (
+                    last_edit_message_index is not None
+                    and last_edit_result_index is not None
+                ):
+                    label = "\n\nHarness test run after edit:\n"
+                    appended_report = format_report(verification_report)
+                    tool_message = messages[last_edit_message_index]
+                    tool_message["content"] += label + appended_report
+                    tool_results[last_edit_result_index] = replace(
+                        tool_results[last_edit_result_index],
+                        content=tool_message["content"],
+                    )
     finally:
         if outcome is None:
             outcome = _new_outcome(
@@ -387,6 +526,17 @@ def run_agent(
                 tool_results,
                 edited_files=edited_files,
             )
+        outcome.last_test_report = last_test_report
+        if edit_generation == 0:
+            outcome.verification = "not_needed"
+        elif last_test_report is None or last_test_generation != edit_generation:
+            outcome.verification = "unverified"
+        elif last_test_report.status == "passed":
+            outcome.verification = "verified"
+        elif last_test_report.status == "failed":
+            outcome.verification = "failing"
+        else:
+            outcome.verification = "unverified"
         _notify_run_end(observer, outcome)
         _print_summary(outcome)
 

@@ -12,10 +12,13 @@ from octopus.session import Session
 from octopus.tools import (
     MAX_DIFF_CHARACTERS,
     MAX_READ_CHARACTERS,
+    RUN_TESTS_TOOL,
     TOOL_DEFINITIONS,
     ToolState,
     execute_tool_call,
+    snapshot_test_files,
 )
+from octopus.testrunner import TestFailure, TestReport
 
 MODEL = "test/model"
 FILENAME = "story.txt"
@@ -72,6 +75,107 @@ def test_tool_definitions_have_strict_schemas_and_model_guidance():
         assert "relative to the workspace" in function["description"]
     assert "Read a file before diffing" in TOOL_DEFINITIONS[0]["function"]["description"]
     assert "exactly as read" in TOOL_DEFINITIONS[1]["function"]["description"]
+
+
+def test_run_tests_schema_has_no_arguments_and_tool_is_only_enabled_by_runner(tmp_path):
+    schema = RUN_TESTS_TOOL["function"]["parameters"]
+    assert schema == {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": False,
+    }
+    call = make_call("run_tests", {}, "test_call")
+    unavailable = execute_tool_call(
+        make_session(tmp_path), call, ToolState(), lambda _: True
+    )
+    assert unavailable.content.startswith("ERROR:")
+
+    report = TestReport(
+        "failed",
+        "python -m pytest -q",
+        12,
+        failed=1,
+        failures=[TestFailure("test_demo::test_bad", "expected 2")],
+        exit_code=1,
+        output="pytest detail",
+    )
+    calls = []
+    result = execute_tool_call(
+        make_session(tmp_path),
+        call,
+        ToolState(),
+        lambda _: True,
+        test_runner=lambda: (calls.append(True), report)[1],
+    )
+    malformed = execute_tool_call(
+        make_session(tmp_path),
+        make_call("run_tests", {"timeout": 999}, "bad"),
+        ToolState(),
+        lambda _: True,
+        test_runner=lambda: report,
+    )
+
+    assert result.call_id == "test_call"
+    assert result.test_report is report
+    assert "Command: python -m pytest -q" in result.content
+    assert "Exit status: 1" in result.content
+    assert "test_demo::test_bad" in result.content
+    assert "expected 2" in result.content
+    assert "pytest detail" in result.content
+    assert calls == [True]
+    assert malformed.content.startswith("ERROR:")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "tests/test_case.py",
+        "TEST/Helper.py",
+        "nested/test_runner.py",
+        "nested/helper_test.py",
+        "conftest.py",
+        "nested/pytest.ini",
+        "tox.ini",
+        "setup.cfg",
+        "pyproject.toml",
+    ],
+)
+def test_test_and_configuration_files_are_read_only_when_testing_is_enabled(
+    tmp_path, path
+):
+    target = tmp_path / Path(path.replace("\\", "/"))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("before\n", encoding="utf-8")
+    before = target.read_bytes()
+    state = ToolState()
+    session = make_session(tmp_path)
+    read = execute_tool_call(session, read_call(path), state, lambda _: True)
+    result = execute_tool_call(
+        session,
+        apply_call(path=path),
+        state,
+        lambda _: True,
+        protect_tests=True,
+    )
+
+    assert read.ok is True
+    assert result.ok is False
+    assert "read-only" in result.content
+    assert target.read_bytes() == before
+
+
+def test_snapshot_tracks_test_files_and_config_without_following_links(tmp_path):
+    test_file = tmp_path / "tests" / "test_sample.py"
+    test_file.parent.mkdir()
+    test_file.write_text("def test_one(): pass", encoding="utf-8")
+    initial = snapshot_test_files(tmp_path)
+    (tmp_path / "tests" / "new_test.py").write_text("x=1", encoding="utf-8")
+    changed = snapshot_test_files(tmp_path)
+
+    assert "tests/test_sample.py" in initial
+    assert "tests/new_test.py" in changed
+    assert initial != changed
 
 
 def test_read_file_returns_text_and_records_exact_byte_hash(tmp_path):

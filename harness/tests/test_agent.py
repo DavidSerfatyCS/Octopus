@@ -11,8 +11,9 @@ from octopus.agent import run_agent
 from octopus.client import ChatResult, ModelError
 from octopus.config import Settings
 from octopus.fake_client import FakeChatClient
-from octopus.prompts import AGENT_SYSTEM_PROMPT
+from octopus.prompts import AGENT_SYSTEM_PROMPT, AGENT_TEST_SYSTEM_PROMPT
 from octopus.session import Session
+from octopus.testrunner import TestFailure, TestReport
 
 MODEL = "test/model"
 FILENAME = "story.txt"
@@ -86,6 +87,28 @@ def apply_call(call_id: str = "apply_1") -> dict:
     }
 
 
+def run_tests_call(call_id: str = "tests_1") -> dict:
+    return {
+        "id": call_id,
+        "type": "function",
+        "function": {"name": "run_tests", "arguments": "{}"},
+    }
+
+
+def make_test_report(status: str, *, exit_code: int | None = 0) -> TestReport:
+    failures = (
+        [TestFailure("test_story::test_expected", "expected BETA")]
+        if status == "failed"
+        else []
+    )
+    return TestReport(
+        status, "python -m pytest", 5, passed=1 if status == "passed" else 0,
+        failed=1 if status == "failed" else 0, failures=failures,
+        exit_code=exit_code, output=f"pytest {status}",
+        reason="runner unavailable" if status == "could_not_run" else None,
+    )
+
+
 def write_story(workspace: Path) -> Path:
     target = workspace / FILENAME
     target.write_bytes(ORIGINAL.encode())
@@ -128,6 +151,213 @@ def test_agent_reads_then_edits_and_sends_matching_tool_messages(tmp_path, capsy
     output = capsys.readouterr().out
     assert "[call 1/5] model → read_file(path=story.txt)" in output
     assert "Stopped: finished" in output
+
+
+def test_tests_run_tool_and_post_edit_rerun_are_reported_with_matching_ids(
+    tmp_path, capsys
+):
+    write_story(tmp_path)
+    read, explicit_test, apply = read_call(), run_tests_call(), apply_call()
+    client = FakeChatClient(
+        [make_reply(None, read), make_reply(None, explicit_test),
+         make_reply(None, apply), make_reply("Fixed and verified.")]
+    )
+    reports = iter([make_test_report("failed", exit_code=1), make_test_report("passed")])
+    ran = []
+
+    def runner():
+        ran.append(True)
+        return next(reports)
+
+    outcome = run_agent(
+        make_session(tmp_path), "uppercase beta", client, confirm=lambda _: True,
+        test_runner=runner,
+    )
+
+    assert outcome.verification == "verified"
+    assert outcome.last_test_report.status == "passed"
+    assert len(ran) == 2
+    model_messages = client.calls[-1]["messages"]
+    explicit_message = next(m for m in model_messages if m.get("tool_call_id") == "tests_1")
+    edit_message = next(m for m in model_messages if m.get("tool_call_id") == "apply_1")
+    assert "Exit status: 1" in explicit_message["content"]
+    assert "test_story::test_expected" in explicit_message["content"]
+    assert "expected BETA" in explicit_message["content"]
+    assert "Harness test run after edit" in edit_message["content"]
+    assert "Status: passed" in edit_message["content"]
+    assert outcome.tool_results[-1].call_id == "apply_1"
+    assert "Verification: verified" in capsys.readouterr().out
+    assert AGENT_TEST_SYSTEM_PROMPT in client.calls[0]["messages"][0]["content"]
+    assert [t["function"]["name"] for t in client.calls[0]["tools"]] == [
+        "read_file", "apply_diff", "run_tests"
+    ]
+
+
+def test_two_successful_edits_in_one_model_reply_trigger_one_suite_run(tmp_path):
+    write_story(tmp_path)
+    (tmp_path / "other.txt").write_text("before\n", encoding="utf-8")
+    other_diff = DIFF.replace(FILENAME, "other.txt").replace("beta", "before").replace("BETA", "after")
+    second_edit = {
+        "id": "apply_2", "type": "function", "function": {
+            "name": "apply_diff", "arguments": json.dumps({"path": "other.txt", "diff": other_diff})
+        }
+    }
+    client = FakeChatClient([
+        make_reply(None, read_call()),
+        make_reply(None, apply_call(), second_edit),
+        make_reply("Done"),
+    ])
+    calls = []
+    outcome = run_agent(
+        make_session(tmp_path), "edit both", client, confirm=lambda _: True,
+        test_runner=lambda: (calls.append(1), make_test_report("passed"))[1],
+    )
+    assert outcome.verification == "verified"
+    assert calls == [1]
+
+
+def test_repair_loop_can_apply_two_edits_and_verify_latest_edit(tmp_path):
+    target = write_story(tmp_path)
+    second_diff = DIFF.replace("-beta", "-BETA").replace("+BETA", "+Beta")
+    second_apply = {
+        "id": "apply_2", "type": "function", "function": {
+            "name": "apply_diff",
+            "arguments": json.dumps({"path": FILENAME, "diff": second_diff}),
+        }
+    }
+    client = FakeChatClient([
+        make_reply(None, read_call()),
+        make_reply(None, run_tests_call()),
+        make_reply(None, apply_call()),
+        make_reply(None, second_apply),
+        make_reply("Fixed both issues."),
+    ])
+    reports = iter([
+        make_test_report("failed", exit_code=1),
+        make_test_report("failed", exit_code=1),
+        make_test_report("passed"),
+    ])
+    outcome = run_agent(
+        make_session(tmp_path), "fix both issues", client, confirm=lambda _: True,
+        test_runner=lambda: next(reports),
+    )
+    assert outcome.verification == "verified"
+    assert target.read_bytes() == b"alpha\nBeta\ngamma\n"
+    assert outcome.last_test_report.status == "passed"
+
+
+def test_failing_post_edit_suite_at_call_limit_stays_failing(tmp_path):
+    write_story(tmp_path)
+    read, apply = read_call(), apply_call()
+    client = FakeChatClient([
+        make_reply(None, read), make_reply(None, apply),
+        make_reply(None, run_tests_call("last_call_tool")),
+    ])
+    outcome = run_agent(
+        make_session(tmp_path, max_model_calls=3), "edit", client,
+        confirm=lambda _: True, test_runner=lambda: make_test_report("failed", exit_code=1),
+    )
+    assert outcome.stop_reason == "call_limit"
+    assert outcome.calls == 3
+    assert outcome.verification == "failing"
+    assert len(outcome.tool_results) == 2
+    assert "last_call_tool" not in [r.call_id for r in outcome.tool_results]
+
+
+@pytest.mark.parametrize("status", ["no_tests", "could_not_run", "timeout"])
+def test_non_successful_test_status_does_not_verify_edit(tmp_path, status):
+    write_story(tmp_path)
+    client = FakeChatClient([make_reply(None, read_call()), make_reply(None, apply_call()), make_reply("Done")])
+    outcome = run_agent(
+        make_session(tmp_path), "edit", client, confirm=lambda _: True,
+        test_runner=lambda: make_test_report(status, exit_code=None),
+    )
+    assert outcome.verification == "unverified"
+    assert outcome.last_test_report.status == status
+
+
+def test_test_runner_exception_becomes_unverified_report(tmp_path):
+    write_story(tmp_path)
+    client = FakeChatClient([make_reply(None, read_call()), make_reply(None, apply_call()), make_reply("Done")])
+
+    def broken_runner():
+        raise RuntimeError("boom")
+
+    outcome = run_agent(
+        make_session(tmp_path), "edit", client, confirm=lambda _: True,
+        test_runner=broken_runner,
+    )
+    assert outcome.verification == "unverified"
+    assert outcome.last_test_report.status == "could_not_run"
+    assert "RuntimeError" in outcome.last_test_report.reason
+
+
+def test_test_source_change_during_run_invalidates_pass_report(tmp_path):
+    write_story(tmp_path)
+    client = FakeChatClient([make_reply(None, read_call()), make_reply(None, apply_call()), make_reply("Done")])
+
+    def mutating_runner():
+        tests = tmp_path / "tests"
+        tests.mkdir()
+        (tests / "test_added.py").write_text("def test_bad(): pass", encoding="utf-8")
+        return make_test_report("passed")
+
+    outcome = run_agent(
+        make_session(tmp_path), "edit", client, confirm=lambda _: True,
+        test_runner=mutating_runner,
+    )
+    assert outcome.verification == "unverified"
+    assert outcome.last_test_report.status == "could_not_run"
+    assert "changed during this agent run" in outcome.last_test_report.reason
+
+
+def test_test_source_change_before_verification_prevents_runner(tmp_path):
+    write_story(tmp_path)
+    runs = []
+    client = FakeChatClient([
+        make_reply(None, read_call()), make_reply(None, apply_call()), make_reply("Done")
+    ])
+
+    def confirm(_prompt):
+        tests = tmp_path / "tests"
+        tests.mkdir()
+        (tests / "test_changed.py").write_text("def test_new(): pass", encoding="utf-8")
+        return True
+
+    outcome = run_agent(
+        make_session(tmp_path), "edit", client, confirm=confirm,
+        test_runner=lambda: (runs.append(True), make_test_report("passed"))[1],
+    )
+    assert outcome.verification == "unverified"
+    assert outcome.last_test_report.status == "could_not_run"
+    assert "tests were not run" in outcome.last_test_report.reason
+    assert runs == []
+
+
+def test_declined_edit_and_no_edit_have_expected_verification(tmp_path):
+    write_story(tmp_path)
+    client = FakeChatClient([make_reply(None, read_call()), make_reply(None, apply_call()), make_reply("Done")])
+    calls = []
+    outcome = run_agent(
+        make_session(tmp_path), "edit", client, confirm=lambda _: False,
+        test_runner=lambda: (calls.append(1), make_test_report("passed"))[1],
+    )
+    assert outcome.verification == "not_needed"
+    assert calls == []
+
+    no_edit = run_agent(
+        make_session(tmp_path), "hello", FakeChatClient([make_reply("Hi")]),
+        confirm=lambda _: True, test_runner=lambda: pytest.fail("must not run"),
+    )
+    assert no_edit.verification == "not_needed"
+
+
+def test_successful_edit_without_test_runner_is_unverified(tmp_path):
+    write_story(tmp_path)
+    client = FakeChatClient([make_reply(None, read_call()), make_reply(None, apply_call()), make_reply("Done")])
+    outcome = run_agent(make_session(tmp_path), "edit", client, confirm=lambda _: True)
+    assert outcome.verification == "unverified"
+    assert outcome.last_test_report is None
 
 
 def test_agent_executes_all_tool_calls_in_one_reply(tmp_path):
