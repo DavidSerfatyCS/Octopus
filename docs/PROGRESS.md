@@ -64,6 +64,12 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 4: Respan trace via OTLP/HTTP JSON (`POST https://api.respan.ai/api/v2/traces`, own key): root span per run, `chat` span per model call, `tool` span child of the model call that asked for it; `octopus trace-check` (no model call); secrets redacted; 10 s timeout, failures never stop a run (284 passed, 4 skipped on Windows, commit after b87896d). Not yet verified against the real Respan endpoint.
   - [x] Task 5: real run + media (DeepSeek v4 Flash): `m3-01-low-call-limit.mp4`, `m3-02-agent-run.mp4`, `m3-03-respan-trace.png` in video-assets. Agent run added `Holdings: 3` (checked by running the program on the samples). Respan trace 867085a: 14.7 s, 3 chat spans, `tool read_file` under the first, `tool apply_diff` under the second (its 9.5 s is most likely the wait for the y/N answer). Real Respan endpoint verified. Clip contents not reviewed by Guia.
 - [ ] M4 — unit tests tool, isolated test environment, repair loop
+  - Decisions: pytest; isolation = Docker container (`--network none`, no host env, disposable copy of the workspace).
+  - [ ] Task 1: `testrunner.py` + sandbox image, `octopus sandbox-build`, `octopus test`; prompt `docs/TASK_M4_1.md`
+  - [ ] Task 2: `run_tests` tool + harness-run full suite after an edit, repair loop within the call limit, test files protected, unverified states
+  - [ ] Task 3: REPL summary + Respan span for the test run
+  - [ ] Task 4: unit tests for the demo program (Amo reviews/explains one) + a bug that makes one fail
+  - [ ] Task 5: real repair run + clips
 - [ ] M5 — multi-file tools (list, read range, search)
 - [ ] M6 — embedding search vs grep
 - [ ] M7 — two-model comparison, acceptance test, own feature
