@@ -49,3 +49,11 @@ Request used: `In portfolio.py, after the category percentages, print one final 
 
 ### M3 media received
 - `m3-01-low-call-limit.mp4`, `m3-02-agent-run.mp4`, `m3-03-respan-trace.png` (cropped to remove browser bookmarks and tabs). Trace 867085a: root 14.7 s; chat 2.57 s -> tool read_file (path portfolio.py, 1 ms); chat -> tool apply_diff (9.51 s, includes approval wait, inferred); final chat 1.05 s. Crop or blur the browser bar if the dashboard also appears in a clip.
+
+## Pending M4 media (Task 5)
+| # | Milestone | File name | What must be visible | Commands |
+|---|-----------|-----------|----------------------|----------|
+| 10 | M4 | `video-assets/m4-01-repair-run.mp4` | One explained unit test; planted bug; `/test` shows failures (7 tests, 4 fail); agent run: `run_tests()`, command + failure message, patch preview, `y`, harness rerun `Passed: 7`, `Verification: verified`, test timeout visible | plant bug (PowerShell replace of `if end.day < start.day:` with `<=`), `octopus -w demo --max-calls 8`, `/test`, `/mode agent`, request, `y`, `/exit`, `git status -sb`, `git restore demo/portfolio.py` |
+| 11 | M4 | `video-assets/m4-02-respan-test-run.png` | Respan Tree view: `tool run_tests` and `harness test run` under their model calls; crop the browser bookmarks bar | Respan UI, trace id printed by Octopus |
+Request used: `Run the tests first, then fix the bug in the program so that all tests pass.`
+
