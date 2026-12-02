@@ -44,7 +44,7 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 7: follow-up request with history (108 tests pass on Linux; 3 symlink tests skip on Windows)
   - [x] Real run + video clips (inputs in `samples/`, expected values in `samples/EXPECTED.md`) — output matches; tag `m1`
   - [x] Extra: multi-line `"""` blocks, 30-line preview, `/preview full|short`
-- [ ] M2 — diffs + whole-file vs diff comparison
+- [x] M2 — diffs + whole-file vs diff comparison
   - [x] Task 1: pure patch engine `patching.py` (all-or-nothing, exact match at stated line, else unique match; 143 tests pass on Linux, commit f125fc9)
   - [x] Task 1b: accept an empty line inside a hunk as a blank context line (LLMs often drop the leading space)
   - [x] Task 2: `diff_edit.py` — DIFF_SYSTEM_PROMPT, fence stripping, sha256 of exact bytes, preview + confirm [y/N], stale check, atomic write, one correction retry, `EditOutcome` (160 tests pass on Linux)
@@ -55,7 +55,7 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 4d: patch parser tolerates wrong hunk-header counts (derived from the body) and replies starting at `@@` with no file headers; rejected replies are shown (12 dim lines) under the red reason (213 passed, 4 skipped on Windows). Why: first real diff run (DeepSeek v4 Flash) failed twice — "missing '--- ' header", then "hunk has more lines than its header counts" (1451/93 tokens, $0.000141). Lesson: LLMs routinely miscount hunk headers; match the content, not the counts. Safety kept: all-or-nothing, hunk must still match the file.
   - [x] Task 5a: real `octopus compare` run (DeepSeek v4 Flash, request: add a `Largest holding` line; screenshot from Amo). Both applied, both pass the check, 1 call each. Output tokens whole 1125 vs diff 378 (~3x fewer); elapsed 3.56 s vs 2.64 s; cost $0.000334 vs $0.000101 (~3.3x cheaper). Earlier real diff attempt (before 4d) was rejected twice and left the file intact.
   - [x] Task 4e: scripted bad-patch demo `acceptance/demo_bad_patch.py` (FakeChatClient, no API cost): two non-matching patches rejected with reasons + snippets, sha256 before/after identical, `File unchanged: yes` (214 passed, 4 skipped on Windows)
-  - [ ] Task 5b: media — m2-01 screenshot of the compare table (received, save as `video-assets/m2-01-compare-table.png`); m2-02 diff-preview clip (Amo to confirm/re-record); m2-03 bad-patch clip (run `python acceptance\demo_bad_patch.py`)
+  - [x] Task 5b: media in video-assets: `m2 compare and diff.mp4` (Amo's recording of compare + diff). Check if `m2-01-compare-table.png` and the bad-patch clip (`python acceptance\demo_bad_patch.py`) are separate files before editing the video.
   - [x] Side task: banner with ASCII octopus with sunglasses (head realigned, info centered vertically)
 - [ ] M3 — native tool calls, call limit, Respan traces
 - [ ] M4 — unit tests tool, isolated test environment, repair loop

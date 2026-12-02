@@ -35,3 +35,6 @@ Later these feed a NotebookLM prompt for the video.
 | Calls | 1 | 1 |
 
 Earlier real diff-mode attempt (before Task 4d): rejected twice (missing '--- ' header, then wrong hunk counts), 1451/93 tokens, $0.000141, file left intact. Fixed by deriving hunk counts from the body.
+
+### Files actually present in video-assets (M2)
+- `m2 compare and diff.mp4` — Amo's recording (compare + diff). No separate `m2-01-compare-table.png` or `m2-03-bad-patch.mp4` seen on 2026-12-02: if they were recorded elsewhere, move them here; otherwise the bad-patch moment is `python acceptance\demo_bad_patch.py`.
