@@ -62,10 +62,12 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 - **Clips:**
   - `TODO: record m4_repair_loop.mp4` — run Octopus on a buggy function with a unit test, show the test command, the failure message sent back to the model, the generated patch, and the final passing test count.
 - **What is on screen:**
-  - `TODO`: fill in after M3 (native tool calls) and M4 (isolated test runner + repair loop) are built.
+  - M3 Task 1 foundation (`39bdbec`, **248 passed, 4 skipped** on Windows): `tools.py` exposes `read_file` and `apply_diff` via the OpenRouter API with strict argument validation, workspace-only paths, secrets/`.git`/`.venv` refused, 20,000-char read cap, per-run SHA-256 "read first" stale check, user confirmation, and all-or-nothing patching—so the harness checks each tool request, runs it, and returns the result with the matching call ID.
+  - `TODO`: fill in test-runner + repair-loop screen flow after M3 Task 2 (agent loop + per-run call limit) and M4 (isolated test runner + repair loop) are built.
 - **Narration (~30s):**
   > "TODO: draft narration once M3 and M4 are implemented."
 - **Key numbers to say out loud:**
+  - M3 Task 1 harness tests: **248 passed, 4 skipped** on Windows (20,000-char read cap, 2 native tools: `read_file`, `apply_diff`).
   - `TODO`: test command, initial failure count, repair iterations, final pass count.
 
 ---

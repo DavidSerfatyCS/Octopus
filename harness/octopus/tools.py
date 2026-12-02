@@ -68,6 +68,7 @@ class ToolResult:
     content: str
     ok: bool
     edited: bool
+    path: str | None = None
 
     def to_message(self) -> dict[str, str]:
         """Return the OpenAI-compatible message for this tool result."""
@@ -273,6 +274,7 @@ def _apply_diff(
         f"Applied diff to {relative_path} ({hunks} hunks, +{added} -{removed} lines).",
         True,
         True,
+        relative_path,
     )
 
 

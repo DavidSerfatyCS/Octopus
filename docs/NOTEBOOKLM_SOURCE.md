@@ -32,6 +32,14 @@ To demonstrate bad-patch safety deterministically without API cost, Task 4e adde
 
 Measured results for Milestone 2: at tag `m2`, the harness test suite stands at 214 passing tests and 4 skipped tests on Windows (up from 143 after Task 1, 160 after Task 2, 183 after Task 3, 185 after Task 4a, 196 after Task 4b, 202 after Task 4c, 203 after the default-wiring fix, and 213 after Task 4d). On the real `octopus compare` run with DeepSeek v4 Flash (adding a `Largest holding` line), both modes applied and passed the external check in 1 call each: whole-file used 1,125 output tokens, took 3.56 seconds, and cost $0.000334, whereas diff mode used 378 output tokens (roughly 3 times fewer), took 2.64 seconds, and cost $0.000101 (roughly 3.3 times cheaper). In `video-assets`, the combined compare and diff recording is present as `m2 compare and diff.mp4` (130 MB), while separate `m2-01-compare-table.png` and `m2-03-bad-patch.mp4` files are not seen there yet.
 
-## Upcoming Milestones (M3–M7)
+## Milestone 3: Native Tool Calls, Call Limits, and Respan Traces (In Progress)
 
-Milestones 3 through 7 are planned and not implemented or measured yet: Milestone 3 will add native tool calls, per-run call limits, and Respan traces; Milestone 4 will add an isolated unit-test tool and repair loop; Milestone 5 will add multi-file navigation and search tools; Milestone 6 will compare embedding search against grep; and Milestone 7 will benchmark two models (`deepseek/deepseek-v4-flash` vs `qwen/qwen3-coder-30b-a3b-instruct`), run acceptance tests, and demonstrate an original feature.
+The goal of Milestone 3 is to replace fixed single-request prompts with native OpenRouter tool calling, enforce a per-run model call limit, and send observability traces to Respan.
+
+Task 1 (`39bdbec`) implemented `tools.py`, giving the model two native tools through the OpenRouter API: `read_file` and `apply_diff`. To keep tool execution safe and deterministic, the harness validates tool arguments strictly, restricts all paths to the workspace, refuses access to secrets, `.git`, and `.venv`, caps `read_file` output at 20,000 characters, tracks a per-run SHA-256 hash of what the model has read to enforce a "read first" and stale-file check, requires user confirmation before applying edits, and applies patches all-or-nothing, returning each tool result with its matching call ID.
+
+Measured results for Milestone 3 so far: after Task 1, the harness test suite stands at 248 passing tests and 4 skipped tests on Windows. Task 2 (the agent loop with a per-run call limit reporting limit, calls, and stop reason) and Respan trace integration are upcoming and not measured yet.
+
+## Upcoming Milestones (M4–M7)
+
+Milestones 4 through 7 are planned and not implemented or measured yet: Milestone 4 will add an isolated unit-test tool and repair loop; Milestone 5 will add multi-file navigation and search tools; Milestone 6 will compare embedding search against grep; and Milestone 7 will benchmark two models (`deepseek/deepseek-v4-flash` vs `qwen/qwen3-coder-30b-a3b-instruct`), run acceptance tests, and demonstrate an original feature.
