@@ -1,9 +1,13 @@
 """Tests for CLI option parsing and error handling."""
 
+from io import StringIO
+from pathlib import Path
+
 import pytest
+from rich.console import Console
 from typer.testing import CliRunner
 
-from octopus import __version__
+from octopus import __version__, ui
 from octopus.cli import app
 
 runner = CliRunner()
