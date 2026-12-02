@@ -49,8 +49,8 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 1b: accept an empty line inside a hunk as a blank context line (LLMs often drop the leading space)
   - [x] Task 2: `diff_edit.py` — DIFF_SYSTEM_PROMPT, fence stripping, sha256 of exact bytes, preview + confirm [y/N], stale check, atomic write, one correction retry, `EditOutcome` (160 tests pass on Linux)
   - [x] Task 3: REPL `/mode whole|diff [file]`, y/N confirm, prompt `octopus[diff]>`, diff prompt fixed (183 tests pass on Linux, commit 5ce13d9)
-  - [ ] Task 4a: move shared request helpers (`_call_model`, `_user_message`, `print_measurements`, `ModelClient`, `EditOutcome`) to one module; whole-file handler returns `EditOutcome` (no behavior change)
-  - [ ] Task 4b: `octopus compare` on two identical temp copies + check script outside the workspace (failed patch = failed edit; missing = unavailable) on two identical copies + test of the change (failed patch = failed edit; missing = unavailable)
+  - [x] Task 4a: shared request helpers moved to `requests.py` (`call_model`, `user_message`, `print_measurements`, `ModelClient`, `EditOutcome`); whole-file handler returns `EditOutcome` (185 passed, 4 skipped on Windows; commit b249c06)
+  - [ ] Task 4b: `octopus compare` — same change on two identical temp copies of the workspace (whole-file vs diff), a check script kept outside the workspace run on each copy; table of check result, output tokens, elapsed incl. retries, cost (failed patch = failed edit; missing = unavailable). Prompt: `docs/TASK_M2_4b.md`
   - [ ] Task 5: real run + video clips (diff preview, comparison table, bad patch leaves file intact)
   - [x] Side task: banner with ASCII octopus with sunglasses (head realigned, info centered vertically)
 - [ ] M3 — native tool calls, call limit, Respan traces
