@@ -1,0 +1,105 @@
+# Octopus — Video Edit Plan & Script
+
+Target length: **under ~10 minutes total narration** across 6 required moments.
+Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-David_Dell\Semester E\Advance Systems\HW\Assigment 2 NEW\video-assets\`
+
+---
+
+## Moment 1 — M1: Launch, Early Commit & One-File Program
+
+- **Required moment:** Launch (harness name + model choice visible). Early commit: one request producing one file, run on your input.
+- **Clips:**
+  - Primary: `m1 Final use this. .mp4`
+  - Optional context (if showing why tools are needed in M3): `1 . M1 recording Symbol expected error .mp4`, `2. M1 After solving the output error .mp4`
+- **What is on screen:**
+  1. Launch `octopus`: ASCII Octopus banner with sunglasses, harness name, and configured model (`deepseek/deepseek-v4-flash`) visible.
+  2. First request creates `demo/portfolio.py` as a single JSON-formatted file reply (`{"filename": ..., "content": ...}`), shows the compact 30-line preview, and writes safely inside the workspace.
+  3. Run `portfolio.py` on `samples/portfolio.json` and `samples/prices.csv` -> outputs v1 totals.
+  4. Follow-up request in the same session adds Pikadon (deposit) monthly compound interest (`A = P(1 + r/12)^n`), updates `portfolio.py`, and re-runs on `samples/` -> outputs v2 totals.
+- **Narration (~35s):**
+  > "I built Octopus, a Python CLI coding harness using Typer, Rich, and direct HTTP calls to OpenRouter—no agent frameworks. Here at launch you can see the Octopus banner and the active model, DeepSeek v4 Flash. In Milestone 1, the harness only supports single-file generation via a structured JSON reply. With one request, Octopus generates `portfolio.py`, previews it, and writes it safely inside the workspace. Running it on our sample inputs gives $5,000.00—40% stocks and 60% crypto. A follow-up request in the same session adds monthly compound interest for deposits, bringing the portfolio to $15,201.67."
+- **Key numbers to say out loud:**
+  - v1 result: **$5,000.00** total (**40.00%** stocks, **60.00%** crypto; 10 AAPL @ $200 + 0.05 BTC @ $60,000).
+  - v2 result: **$15,201.67** total (**13.16%** stocks, **19.73%** crypto, **67.11%** deposits; Pikadon $10,000 at 4% for 6 months = **$10,201.67**).
+  - M1 whole-file baseline: **~850–1,850 output tokens**, **3–6 s** per call, **~$0.0003–0.0005** per call.
+  - M1 test suite: **108 tests passing** on Linux (3 symlink tests skipped on Windows).
+
+---
+
+## Moment 2 — M2: Diff Mode, Whole-File vs Diff Comparison & Bad Patch Safety
+
+- **Required moment:** Diff for a follow-up change + whole-file vs diff results (output size, time). Bad patch -> file stays intact.
+- **Status:** M2 Tasks 1–4a complete (185 passed, 4 skipped on Windows); Task 4b (`octopus compare`) in progress; Task 5 (real run + clips) pending.
+- **Clips:**
+  - `TODO: record m2_diff_preview.mp4` — run `.venv\Scripts\octopus start`, switch with `/mode diff portfolio.py`, send a small follow-up change, show the `octopus[diff]>` prompt, colored diff preview, and `[y/N]` confirmation.
+  - `TODO: record m2_compare_table.mp4` — run `.venv\Scripts\octopus compare --file portfolio.py --check <check_script.py> "<request>"` to capture the side-by-side Rich table (`Metric | whole | diff`: Edit, Check, Output tokens, Elapsed, Cost, Calls).
+  - `TODO: record m2_bad_patch.mp4` — trigger a bad or stale patch (e.g. file modified externally before confirm, or non-matching hunk twice) and show that `portfolio.py` remains byte-identical.
+- **What is on screen:**
+  1. Switching to `/mode diff portfolio.py` (showing `octopus[diff]>` prompt) and requesting a follow-up edit.
+  2. Unified diff preview + `[y/N]` confirmation prompt.
+  3. `octopus compare` running the exact same request on two isolated temp copies of the workspace (whole-file vs diff) and running an external check script on each, printing the Rich comparison table.
+  4. A failed/stale patch attempt where the all-or-nothing patch engine (`patching.py`) or SHA-256 stale check (`diff_edit.py`) rejects the edit and leaves the file untouched.
+- **Narration (~35s, update numbers after Task 5):**
+  > "Rewriting an entire file for a small edit wastes tokens and risks accidental changes. In Milestone 2, I added unified-diff mode: the model returns only a patch, Octopus previews it, asks for confirmation, and verifies a SHA-256 hash so stale edits are rejected. Using `octopus compare`, I ran the exact same change on two isolated workspace copies—whole-file versus diff—and verified both with an external check script. Whole-file used TODO output tokens in TODO seconds, while diff used TODO output tokens in TODO seconds. And when a patch doesn't match or the file changed underneath, the all-or-nothing engine aborts and leaves the file completely intact."
+- **Key numbers to say out loud:**
+  - Baseline whole-file (M1): **~850–1,850 output tokens**, **3–6 s**, **~$0.0003–0.0005** per call.
+  - `TODO`: add M2 `octopus compare` measured output tokens, elapsed time (incl. retries), cost, and check pass/fail for `whole` vs `diff`.
+  - M2 harness tests so far (after Task 4a): **185 passed, 4 skipped** on Windows.
+
+---
+
+## Moment 3 — M3 & M4: Unit Test Failure, Repair Loop & Pass Count
+
+- **Required moment:** One unit test explained. Bug makes it fail -> harness runs tests, fixes, reruns. Show command, failure message sent to model, patch, pass count.
+- **Clips:**
+  - `TODO: record m4_repair_loop.mp4` — run Octopus on a buggy function with a unit test, show the test command, the failure message sent back to the model, the generated patch, and the final passing test count.
+- **What is on screen:**
+  - `TODO`: fill in after M3 (native tool calls) and M4 (isolated test runner + repair loop) are built.
+- **Narration (~30s):**
+  > "TODO: draft narration once M3 and M4 are implemented."
+- **Key numbers to say out loud:**
+  - `TODO`: test command, initial failure count, repair iterations, final pass count.
+
+---
+
+## Moment 4 — M3 & M5: Multi-File Request & Respan Trace
+
+- **Required moment:** Multi-file request: Respan trace, a search result the model used, changes in both files, run the program.
+- **Clips:**
+  - `TODO: record m5_multifile_respan.mp4` — show Respan trace, tool search result used by the model, edits across multiple files, and running the updated program.
+- **What is on screen:**
+  - `TODO`: fill in after M3 (Respan traces) and M5 (multi-file tools) are built.
+- **Narration (~30s):**
+  > "TODO: draft narration once M3 and M5 are implemented."
+- **Key numbers to say out loud:**
+  - `TODO`: files searched/edited, Respan trace latency/tokens, program output.
+
+---
+
+## Moment 5 — M6: Grep vs Embedding Search
+
+- **Required moment:** `grep` vs embedding results for one question: which helped, hit counts, lookup time. Edit code, repeat search, updated result.
+- **Clips:**
+  - `TODO: record m6_grep_vs_embedding.mp4` — side-by-side query with grep and embedding search, hit counts, lookup times, then edit code and re-run to show updated result.
+- **What is on screen:**
+  - `TODO`: fill in after M6 is built.
+- **Narration (~30s):**
+  > "TODO: draft narration once M6 is implemented."
+- **Key numbers to say out loud:**
+  - `TODO`: hit counts and lookup time (ms) for grep vs embeddings before and after edit.
+
+---
+
+## Moment 6 — M7: Acceptance Test, Model Comparison, Call Limit & Own Feature
+
+- **Required moment:** Acceptance test explained, two model rows, which version you'd use and why. Stop at low call limit (count + reason visible). Own feature on a real task.
+- **Clips:**
+  - `TODO: record m7_acceptance_and_models.mp4` — acceptance test + two-model comparison (`deepseek/deepseek-v4-flash` vs `qwen/qwen3-coder-30b-a3b-instruct`).
+  - `TODO: record m7_call_limit.mp4` — `--max-calls` stop with count and reason visible.
+  - `TODO: record m7_own_feature.mp4` — own feature demonstrated on a real task.
+- **What is on screen:**
+  - `TODO`: fill in after M7 is built.
+- **Narration (~35s):**
+  > "TODO: draft narration once M7 is implemented."
+- **Key numbers to say out loud:**
+  - `TODO`: acceptance pass/fail, tokens/time/cost for both models, call-limit count.

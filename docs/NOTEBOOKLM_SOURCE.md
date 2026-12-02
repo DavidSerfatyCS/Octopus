@@ -1,0 +1,31 @@
+# Octopus — NotebookLM Source Document
+
+## What Octopus Is
+
+Octopus is a Python CLI coding harness (a small, self-built "own Claude Code") created for Assignment 2, Exercise 1 of Advanced Systems Development Using AI (2026–2027). It is built with Typer for the CLI, Rich for terminal formatting, and direct HTTP calls to OpenRouter (`/chat/completions`) without using any agent frameworks such as LangChain. The harness source code lives in `harness/` and exposes the `octopus` console command. At runtime, Octopus operates on a target workspace (`demo/`) where the model generates and edits an investment portfolio tracker (`portfolio.py`) tested against local sample data (`samples/portfolio.json` and `samples/prices.csv`, with hand-computed expected values in `samples/EXPECTED.md`) so that all checks run deterministically without network access. Secrets such as `OPENROUTER_API_KEY` are loaded from `.env` via `python-dotenv` and are never logged, printed, or passed to child test processes.
+
+## Milestone 1: Single-File Generation and Follow-Up Edits
+
+The goal of Milestone 1 was to build the core harness loop capable of generating a working program in a single file and refining it through follow-up requests in an interactive REPL.
+
+Key design decisions included using Typer and Rich for a clean CLI with an ASCII Octopus banner displaying the active model (`deepseek/deepseek-v4-flash`), implementing a dedicated OpenRouter HTTP client with retries and token/cost accounting, and requiring the model to respond in a strict JSON format (`{"filename": ..., "content": ...}`). All file writes were strictly sandboxed inside the workspace directory by resolving paths and rejecting anything outside it. To make interactive use practical, the REPL was later extended with multi-line `"""` request blocks and a compact 30-line file preview (`/preview full|short`).
+
+Two main issues surfaced during Milestone 1 and were fixed. First, OpenRouter models occasionally returned literal control characters inside JSON string values, causing `json.loads` to fail; this was fixed by parsing with `strict=False`. Second, because Milestone 1 gave the model no file-reading tools, the first real run failed when the model guessed the JSON schema of `samples/portfolio.json` (`Symbol expected` error). Describing the exact input format in the prompt and using a follow-up request resolved it—an observation that directly motivates adding file-reading tools in Milestone 3.
+
+Measured results for Milestone 1: the automated test suite reached 108 passing tests on Linux (with 3 symlink tests skipped on Windows due to Developer Mode permissions). In the clean real run on `samples/`, the first request generated `portfolio.py` and produced $5,000.00 total (10 AAPL at $200.00 = 40.00% stocks, 0.05 BTC at $60,000.00 = 60.00% crypto). A follow-up request in the same session added Pikadon deposits with monthly compound interest (`A = P(1 + r/12)^n`), producing $15,201.67 total (13.16% stocks, 19.73% crypto, 67.11% deposits, with the $10,000 deposit at 4% over 6 full months equal to $10,201.67). Earlier whole-file measurements with DeepSeek v4 Flash used approximately 850 to 1,850 output tokens per request, took 3 to 6 seconds, and cost approximately $0.0003 to $0.0005 per call.
+
+## Milestone 2: Unified-Diff Editing and Whole-File vs Diff Comparison
+
+The goal of Milestone 2 is to replace full-file rewrites on follow-up edits with unified-diff patches, guarantee file safety when a patch is bad or stale, and objectively compare whole-file editing against diff editing on the same change.
+
+So far, Tasks 1 through 4a are complete and Task 4b (`octopus compare`) is in progress. For the patch engine (`patching.py`), the design applies hunks all-or-nothing: it checks for an exact match at the stated line number first, falls back to a unique match elsewhere in the file, and aborts without modifying the file if any hunk fails. During testing, LLMs frequently dropped the leading space on blank context lines inside a hunk, so Task 1b updated the engine to accept an empty line inside a hunk as a blank context line.
+
+For the diff workflow (`diff_edit.py` and REPL `/mode whole|diff [file]`), Octopus computes the SHA-256 hash of the exact bytes the model read, strips markdown code fences from the diff reply, previews the patch, and requires `[y/N]` confirmation before performing a stale check and an atomic write. If a patch fails to apply, Octopus allows one correction retry, and both the whole-file and diff handlers share common request, measurement, and `EditOutcome` helpers in `requests.py`. Because `current_file` only lives in session memory, `/mode diff <file>` was given the ability to select an existing workspace file in a fresh session.
+
+To measure whole-file versus diff editing fairly, Task 4b is adding an `octopus compare` command that clones the workspace into two temporary directories, runs the same change request in whole mode and diff mode sequentially, executes an external check script kept outside the workspace (with API key, token, and secret environment variables stripped), and prints a side-by-side summary of edit status, check result, output tokens, elapsed time including retries, cost, and model call count.
+
+Measured results for Milestone 2 so far: after Task 4a, the harness test suite stands at 185 passing tests and 4 skipped tests on Windows (up from 143 after Task 1, 160 after Task 2, and 183 after Task 3). Real-model `octopus compare` numbers (output tokens, elapsed time, cost, and check pass/fail for whole-file versus diff) and the bad-patch demonstration clip are not measured yet, pending completion of Task 4b and the Task 5 real run.
+
+## Upcoming Milestones (M3–M7)
+
+Milestones 3 through 7 are planned and not implemented or measured yet: Milestone 3 will add native tool calls, per-run call limits, and Respan traces; Milestone 4 will add an isolated unit-test tool and repair loop; Milestone 5 will add multi-file navigation and search tools; Milestone 6 will compare embedding search against grep; and Milestone 7 will benchmark two models (`deepseek/deepseek-v4-flash` vs `qwen/qwen3-coder-30b-a3b-instruct`), run acceptance tests, and demonstrate an original feature.
