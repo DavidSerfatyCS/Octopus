@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from octopus import client as octopus_client
 from octopus.cli import app
 from octopus.client import ChatResult
 from octopus.compare import run_compare
@@ -327,3 +328,28 @@ def test_no_arguments_still_starts_a_session():
 
     assert result.exit_code == 0
     assert "Octopus" in result.output
+
+
+def test_default_client_uses_the_octopus_client_module(
+    tmp_path, monkeypatch, capsys
+):
+    replies = [make_result(WHOLE_REPLY), make_result(DIFF_REPLY)]
+
+    def fake_chat(settings, model, messages, **_options):
+        return replies.pop(0)
+
+    monkeypatch.setattr(octopus_client, "chat", fake_chat)
+
+    run_compare(
+        settings=make_settings(),
+        workspace=make_workspace(tmp_path),
+        file=FILENAME,
+        check=write_check(tmp_path),
+        request="change the price to 2",
+        model=MODEL,
+        max_calls=3,
+    )
+
+    output = capsys.readouterr().out
+    assert output.count("applied") == 2
+    assert replies == []

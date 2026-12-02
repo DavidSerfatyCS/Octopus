@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 from rich.table import Table
 
-from octopus.client import chat as openrouter_chat
+from octopus import client as model_client
 from octopus.diff_edit import handle_diff_request
 from octopus.requests import (
     EditOutcome,
@@ -243,7 +243,7 @@ def run_compare(
     if not request.strip():
         raise CompareError("the request must not be empty.")
 
-    chat_client: ModelClient = client if client is not None else openrouter_chat
+    chat_client: ModelClient = client if client is not None else model_client
     diff_handler: Handler = partial(handle_diff_request, confirm=_always_confirm)
 
     with tempfile.TemporaryDirectory(prefix="octopus-compare-") as root:
