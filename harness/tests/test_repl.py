@@ -112,8 +112,78 @@ def test_help_lists_available_commands(capsys):
     output = capsys.readouterr().out
     assert "/help" in output
     assert "/reset" in output
+    assert "/preview full" in output
+    assert "/preview short" in output
     assert "/exit" in output
     assert "/quit" in output
+    assert '"""' in output
+    assert "Ctrl+C inside a block" in output
+
+
+def test_multiline_block_is_sent_as_one_request(capsys):
+    calls: list[str] = []
+    run_repl(
+        make_session(),
+        read_input=make_reader(['"""', "first line", "second line", '"""', "/exit"]),
+        handle_request=lambda session, text: calls.append(text),
+    )
+
+    assert calls == ["first line\nsecond line"]
+    assert "Goodbye." in capsys.readouterr().out
+
+
+def test_keyboard_interrupt_inside_block_cancels_only_the_block(capsys):
+    calls: list[str] = []
+    run_repl(
+        make_session(),
+        read_input=make_reader(
+            ['"""', "half a request", KeyboardInterrupt(), "after the block", "/exit"]
+        ),
+        handle_request=lambda session, text: calls.append(text),
+    )
+
+    output = capsys.readouterr().out
+    assert calls == ["after the block"]
+    assert "Multi-line block cancelled." in output
+    assert "Goodbye." in output
+
+
+def test_preview_full_is_stored_on_the_session(capsys):
+    session = make_session()
+    run_repl(
+        session,
+        read_input=make_reader(["/preview full", "/exit"]),
+        handle_request=lambda session, text: None,
+    )
+
+    assert session.preview_mode == "full"
+    assert "Preview: full." in capsys.readouterr().out
+
+
+def test_preview_short_is_the_default_and_can_be_restored(capsys):
+    session = make_session()
+    assert session.preview_mode == "short"
+
+    run_repl(
+        session,
+        read_input=make_reader(["/preview full", "/preview short", "/exit"]),
+        handle_request=lambda session, text: None,
+    )
+
+    assert session.preview_mode == "short"
+
+
+def test_invalid_preview_argument_keeps_the_current_mode(capsys):
+    session = make_session()
+    run_repl(
+        session,
+        read_input=make_reader(["/preview everything", "/exit"]),
+        handle_request=lambda session, text: None,
+    )
+
+    output = capsys.readouterr().out
+    assert session.preview_mode == "short"
+    assert "Usage: /preview full|short" in output
 
 
 def test_reset_clears_history_and_current_file(capsys):

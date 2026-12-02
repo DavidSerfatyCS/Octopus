@@ -18,6 +18,7 @@ Rules:
   fragment, a diff, or an explanation.
 - A follow-up includes the current file content. Keep the SAME "filename" as
   the current file; never rename it.
+- Keep the code concise: validate only what the request asks for.
 """
 
 CORRECTION_PROMPT = (

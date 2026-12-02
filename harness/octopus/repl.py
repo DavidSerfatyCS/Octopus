@@ -10,12 +10,33 @@ from octopus.single_file import handle_single_file_request
 from octopus.ui import console, print_error
 
 PROMPT = "octopus> "
+BLOCK_DELIMITER = '"""'
 EXIT_COMMANDS = frozenset({"/exit", "/quit", "exit", "quit"})
+PREVIEW_MODES = frozenset({"full", "short"})
 
 
 def _read_input() -> str:
     """Read one line from the shared console."""
     return console.input(PROMPT)
+
+
+def _read_block(read_input: Callable[[], str]) -> str | None:
+    """Read lines until a closing delimiter line.
+
+    Returns the joined block, or ``None`` when the user cancels it with Ctrl+C.
+    Taking ``read_input`` as an argument keeps the block reader scriptable in
+    tests, exactly like the main loop.
+    """
+    lines: list[str] = []
+    while True:
+        try:
+            line = read_input()
+        except KeyboardInterrupt:
+            console.print("[dim]Multi-line block cancelled.[/dim]")
+            return None
+        if line.strip() == BLOCK_DELIMITER:
+            return "\n".join(lines)
+        lines.append(line)
 
 
 def handle_request_with_model(session: Session, text: str) -> None:
@@ -31,11 +52,27 @@ def _print_help() -> None:
     """Show the commands available in the REPL."""
     console.print(
         "Available commands:\n"
-        "  /help   Show this help\n"
-        "  /reset  Forget the conversation and the current file\n"
-        "  /exit   End the session\n"
-        "  /quit   End the session"
+        "  /help            Show this help\n"
+        "  /reset           Forget the conversation and the current file\n"
+        "  /preview full    Show the whole proposed file in the preview\n"
+        "  /preview short   Show only the first 30 lines (default)\n"
+        "  /exit            End the session\n"
+        "  /quit            End the session\n"
+        "\n"
+        "Multi-line requests:\n"
+        '  Type a line with only """ to start a block, write the request,\n'
+        '  then a line with only """ to send it as one request.\n'
+        "  Ctrl+C inside a block cancels the block, not the session."
     )
+
+
+def _set_preview_mode(session: Session, argument: str) -> None:
+    """Store the preview length used by the next proposal."""
+    if argument not in PREVIEW_MODES:
+        print_error("Usage: /preview full|short")
+        return
+    session.preview_mode = argument
+    console.print(f"[dim]Preview: {argument}.[/dim]")
 
 
 def _reset_session(session: Session) -> None:
@@ -73,17 +110,33 @@ def run_repl(
             _print_goodbye()
             return
 
-        command = text.strip().lower()
-        if not command:
-            continue
-        if command in EXIT_COMMANDS:
-            _print_goodbye()
-            return
-        if command == "/help":
-            _print_help()
-            continue
-        if command == "/reset":
-            _reset_session(session)
+        if text.strip() == BLOCK_DELIMITER:
+            try:
+                block = _read_block(read_input)
+            except EOFError:
+                _print_goodbye()
+                return
+            if block is None:
+                continue
+            text = block
+        else:
+            command = text.strip().lower()
+            if not command:
+                continue
+            if command in EXIT_COMMANDS:
+                _print_goodbye()
+                return
+            if command == "/help":
+                _print_help()
+                continue
+            if command == "/reset":
+                _reset_session(session)
+                continue
+            if command == "/preview" or command.startswith("/preview "):
+                _set_preview_mode(session, command[len("/preview") :].strip())
+                continue
+
+        if not text.strip():
             continue
 
         try:

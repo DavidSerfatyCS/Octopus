@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -288,6 +289,47 @@ def test_workspace_error_prints_one_red_line_and_writes_nothing(capsys, tmp_path
     assert outside.read_text(encoding="utf-8") == "keep me\n"
     assert session.history == []
     assert session.current_file is None
+
+
+def test_short_preview_shows_only_thirty_lines(capsys, tmp_path):
+    content = "".join(f"value_{i:02d} = {i}\n" for i in range(40))
+    reply = json.dumps({"filename": "big.py", "content": content})
+    session = make_session(tmp_path)
+
+    handle_single_file_request(session, "build it", make_fake(reply))
+
+    output = capsys.readouterr().out
+    assert "value_29 = 29" in output
+    assert "value_30 = 30" not in output
+    assert "... 10 more lines (full file written to big.py)" in output
+    # The preview is shortened, the written file is not.
+    assert (tmp_path / "big.py").read_text(encoding="utf-8") == content
+
+
+def test_full_preview_shows_every_line(capsys, tmp_path):
+    content = "".join(f"value_{i:02d} = {i}\n" for i in range(40))
+    reply = json.dumps({"filename": "big.py", "content": content})
+    session = make_session(tmp_path)
+    session.preview_mode = "full"
+
+    handle_single_file_request(session, "build it", make_fake(reply))
+
+    output = capsys.readouterr().out
+    assert "value_00 = 0" in output
+    assert "value_39 = 39" in output
+    assert "more lines" not in output
+
+
+def test_preview_message_is_omitted_at_exactly_thirty_lines(capsys, tmp_path):
+    content = "".join(f"value_{i:02d} = {i}\n" for i in range(30))
+    reply = json.dumps({"filename": "exact.py", "content": content})
+    session = make_session(tmp_path)
+
+    handle_single_file_request(session, "build it", make_fake(reply))
+
+    output = capsys.readouterr().out
+    assert "value_29 = 29" in output
+    assert "more lines" not in output
 
 
 def test_follow_up_sends_current_file_content(tmp_path):

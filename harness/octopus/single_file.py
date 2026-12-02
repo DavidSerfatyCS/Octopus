@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 REQUIRED_KEYS = frozenset({"filename", "content"})
 UNAVAILABLE = "unavailable"
 SUPPORTED_FENCE_LANGUAGES = frozenset({"", "json"})
+PREVIEW_LINE_LIMIT = 30
 
 
 class ReplyFormatError(ValueError):
@@ -251,17 +252,34 @@ def _call_model(
     return client.chat(settings, session.model, messages)
 
 
-def _print_proposal(proposal: FileProposal) -> None:
-    """Show the proposed name and a highlighted preview of its content."""
+def _print_proposal(proposal: FileProposal, preview_mode: str = "short") -> None:
+    """Show the proposed name and a highlighted preview of its content.
+
+    Only the display is limited: in ``"short"`` mode at most
+    ``PREVIEW_LINE_LIMIT`` lines are shown and one dim line reports the rest.
+    The proposal itself is always written in full.
+    """
+    lines = proposal.content.splitlines()
+    shown = lines
+    if preview_mode != "full" and len(lines) > PREVIEW_LINE_LIMIT:
+        shown = lines[:PREVIEW_LINE_LIMIT]
+
     console.print(f"Proposed file: [bold]{escape(proposal.filename)}[/bold]")
     console.print(
         Panel(
-            Syntax(proposal.content, "python", line_numbers=True, word_wrap=False),
+            Syntax("\n".join(shown), "python", line_numbers=True, word_wrap=False),
             title=escape(proposal.filename),
             border_style="green",
             expand=False,
         )
     )
+
+    hidden = len(lines) - len(shown)
+    if hidden:
+        _print_dim(
+            f"... {hidden} more lines "
+            f"(full file written to {proposal.filename})"
+        )
 
 
 def _display_path(path: Path, workspace: Path) -> str:
@@ -397,7 +415,7 @@ def handle_single_file_request(session: Session, text: str, client: ModelClient)
             print_error(f"Model reply rejected again: {retry_exc}")
             return
 
-    _print_proposal(proposal)
+    _print_proposal(proposal, session.preview_mode)
     write_result = _write_proposal(session, proposal)
     if write_result is None:
         return

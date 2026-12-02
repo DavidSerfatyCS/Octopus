@@ -18,7 +18,8 @@ class Session:
     text and a one-line summary of the write, never the full file.
     ``current_file`` is the relative name of the file being developed, or
     ``None`` before the first successful write. ``model_calls`` counts every
-    request sent to the model, including retries.
+    request sent to the model, including retries. ``preview_mode`` is either
+    ``"short"`` (first 30 lines) or ``"full"``.
     """
 
     model: str
@@ -28,3 +29,4 @@ class Session:
     settings: Settings | None = None
     model_calls: int = 0
     current_file: str | None = None
+    preview_mode: str = "short"
