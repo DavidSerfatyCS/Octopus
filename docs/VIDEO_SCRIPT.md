@@ -29,11 +29,11 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 ## Moment 2 — M2: Diff Mode, Whole-File vs Diff Comparison & Bad Patch Safety
 
 - **Required moment:** Diff for a follow-up change + whole-file vs diff results (output size, time). Bad patch -> file stays intact.
-- **Status:** M2 Tasks 1–4d complete (`Tolerate wrong hunk counts and headerless diffs`, **213 passed, 4 skipped** on Windows); first real `octopus compare` run complete and logged; Task 4e (`m2-03` bad-patch demo script, no API cost) in progress; `m2-02-diff-preview.mp4` pending.
+- **Status:** M2 Tasks 1–4e complete (`Add scripted bad-patch safety demo`, **214 passed, 4 skipped** on Windows); `m2-01-compare-table.png` captured; `m2-02-diff-preview.mp4` and `m2-03-bad-patch.mp4` pending recording.
 - **Clips:**
-  - Compare table screenshot supplied by Amo (filename not yet set; suggested `m2-01-compare-table.png` — TODO: confirm final filename / record `m2-01-compare-table.mp4` if video needed).
+  - `m2-01-compare-table.png` (captured screenshot of the Rich comparison table).
   - `TODO: record m2-02-diff-preview.mp4` — run `.venv\Scripts\octopus -w demo`, switch with `/mode diff portfolio.py`, send the follow-up change, show the `octopus[diff]>` prompt, colored diff preview, `y` confirmation, and updated program output.
-  - `TODO: record m2-03-bad-patch.mp4` — run the Task 4e bad-patch demo script (no API cost) to show a failed/stale patch leaving `portfolio.py` byte-identical.
+  - `TODO: record m2-03-bad-patch.mp4` — run `.venv\Scripts\python acceptance\demo_bad_patch.py` (no API cost) to show two non-matching diffs rejected (`hunk 2 does not match the file`, then `hunk 1 does not match the file`) with dim snippets and `sha256 before = after` (`75f4be82d826`, `File unchanged: yes`).
 - **What is on screen:**
   1. Switching to `/mode diff portfolio.py` (showing `octopus[diff]>` prompt) and requesting a follow-up edit.
   2. Unified diff preview + `[y/N]` confirmation prompt.
@@ -47,7 +47,8 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
     - Output tokens: **1,125** (whole) vs **378** (diff) — **~3x fewer**.
     - Elapsed: **3.56 s** (whole) vs **2.64 s** (diff).
     - Cost: **$0.000334** (whole) vs **$0.000101** (diff) — **~3.3x cheaper**.
-  - M2 harness tests so far (after Task 4d): **213 passed, 4 skipped** on Windows.
+  - M2 harness tests so far (after Task 4e): **214 passed, 4 skipped** on Windows.
+  - Bad-patch demo (`python acceptance\demo_bad_patch.py`, no API cost): `hunk 2 does not match the file` then `hunk 1 does not match the file`, SHA-256 before = after (**`75f4be82d826`**), `File unchanged: yes`.
   - Real diff-mode failure before Task 4d (DeepSeek v4 Flash): failed twice (missing `--- ` header, then wrong hunk header counts; **1,451/93 tokens**, **$0.000141**) and left `portfolio.py` untouched — genuine "bad patch leaves file intact" moment.
   - Lessons for the video:
     1. Fakes in tests hid a `compare` default-client wiring bug (`AttributeError: 'function' object has no attribute 'chat'`, 0 calls, $0 spent) until the first real run.
