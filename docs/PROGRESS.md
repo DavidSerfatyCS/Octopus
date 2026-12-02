@@ -51,3 +51,16 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
 - [ ] M6 — embedding search vs grep
 - [ ] M7 — two-model comparison, acceptance test, own feature
 - [ ] Video
+
+## Notes and lessons (for the next session)
+- Validation: Claude runs harness tests in its cloud container (Python 3.13). The device shell has Python 3.10 and slow PyPI, so stage files and test there. Always say which machine ran the tests. On Amo's Windows PC 3 symlink tests skip (no Developer Mode).
+- The model call limit currently counts per session (incl. correction retries). In M3 it must become per agent run. Dev uses OCTOPUS_MAX_MODEL_CALLS=30 in .env; demos use --max-calls.
+- current_file lives only in the session; a new session does not see the existing file. M3 read_file tool will solve it (decided not to add /open).
+- REPL: one line = one request; use a """ block for multi-line requests. Preview shows 30 lines (/preview full|short).
+- In M1 the model cannot see input files, so requests must describe the data format (first attempt failed by guessing). Good point for the video.
+- M1 whole-file measurements (DeepSeek v4 Flash, earlier attempt): ~850-1850 output tokens per request, 3-6 s, ~$0.0003-0.0005 per call. Use these as the baseline for the M2 comparison.
+- Git on the device folder needs delete permission (lock files); request it once per session for C:\Users\david\playground.
+- Amo commits/pushes himself unless he asks; pushes always from his PC (device shell has no GitHub credentials).
+
+## Next step
+M2 — change an existing file with a unified diff: model returns only a diff; preview; check the file still matches the version the model read and the whole patch applies (all-or-nothing); then compare whole-file vs diff on the same small change (tests, output tokens, elapsed incl. retries, cost; failed patch = failed edit; missing = unavailable). Plan it as small tasks with ready-to-paste OpenCode prompts.
