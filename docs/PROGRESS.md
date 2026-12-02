@@ -58,6 +58,11 @@ Assignment 2, Advanced Systems Development Using AI 2026–2027, Exercise 1
   - [x] Task 5b: media in video-assets: `m2 compare and diff.mp4` (Amo's recording of compare + diff). Check if `m2-01-compare-table.png` and the bad-patch clip (`python acceptance\demo_bad_patch.py`) are separate files before editing the video.
   - [x] Side task: banner with ASCII octopus with sunglasses (head realigned, info centered vertically)
 - [ ] M3 — native tool calls, call limit, Respan traces
+  - [ ] Task 1: `tools.py` — `read_file` + `apply_diff` schemas, validation, executors, `ToolState` (read hashes, stale check), approval via `confirm`; prompt `docs/TASK_M3_1.md`
+  - [ ] Task 2: `agent.py` loop — send tools, execute calls, reply with matching `tool_call_id`, per-run call limit, print limit / calls / stop reason
+  - [ ] Task 3: REPL integration — `/mode agent`, approve-each vs auto-edit toggle
+  - [ ] Task 4: Respan trace (model call + tool call), own key, no secrets
+  - [ ] Task 5: real run + clips (tool call visible, low call limit stop, Respan trace)
 - [ ] M4 — unit tests tool, isolated test environment, repair loop
 - [ ] M5 — multi-file tools (list, read range, search)
 - [ ] M6 — embedding search vs grep
