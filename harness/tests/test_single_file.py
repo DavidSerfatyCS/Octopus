@@ -422,3 +422,84 @@ def test_failed_follow_up_leaves_history_unchanged(capsys, tmp_path):
     assert session.history == history_before
     assert session.current_file == "portfolio.py"
     assert (tmp_path / "portfolio.py").read_text(encoding="utf-8") == "print(1)\n"
+
+
+def test_outcome_is_applied_after_a_successful_write(tmp_path):
+    session = make_session(tmp_path)
+    fake = make_fake(VALID)
+
+    outcome = handle_single_file_request(session, "build it", fake)
+
+    assert outcome.status == "applied"
+    assert outcome.reason is None
+    assert len(outcome.results) == len(fake.calls) == 1
+
+
+def test_outcome_is_applied_after_one_correction(tmp_path):
+    session = make_session(tmp_path)
+    fake = make_fake("not JSON", VALID)
+
+    outcome = handle_single_file_request(session, "build it", fake)
+
+    assert outcome.status == "applied"
+    assert outcome.reason is None
+    assert len(outcome.results) == len(fake.calls) == 2
+
+
+def test_outcome_failed_after_two_bad_replies(tmp_path):
+    session = make_session(tmp_path)
+    fake = make_fake("not JSON", "still not JSON")
+
+    outcome = handle_single_file_request(session, "build it", fake)
+
+    assert outcome.status == "failed"
+    assert outcome.reason is not None
+    assert "not valid JSON" in outcome.reason
+    assert len(outcome.results) == len(fake.calls) == 2
+    assert not (tmp_path / "portfolio.py").exists()
+
+
+def test_outcome_failed_when_the_write_is_rejected(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "outside.py"
+    outside.write_text("keep me\n", encoding="utf-8")
+    try:
+        (workspace / "portfolio.py").symlink_to(outside)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"this OS cannot create symlinks: {exc}")
+
+    session = make_session(workspace)
+    fake = make_fake(VALID)
+
+    outcome = handle_single_file_request(session, "build it", fake)
+
+    assert outcome.status == "failed"
+    assert outcome.reason is not None
+    assert "escapes the workspace" in outcome.reason
+    assert len(outcome.results) == len(fake.calls) == 1
+    assert outside.read_text(encoding="utf-8") == "keep me\n"
+
+
+def test_outcome_is_limit_when_the_request_is_not_sent(tmp_path):
+    session = make_session(tmp_path, max_model_calls=1, model_calls=1)
+    fake = make_fake(VALID)
+
+    outcome = handle_single_file_request(session, "build it", fake)
+
+    assert outcome.status == "limit"
+    assert outcome.reason is not None
+    assert outcome.results == []
+    assert len(outcome.results) == len(fake.calls) == 0
+
+
+def test_outcome_is_limit_when_the_correction_is_blocked(tmp_path):
+    session = make_session(tmp_path, max_model_calls=1)
+    fake = make_fake("not JSON", VALID)
+
+    outcome = handle_single_file_request(session, "build it", fake)
+
+    assert outcome.status == "limit"
+    assert outcome.reason is not None
+    assert len(outcome.results) == len(fake.calls) == 1
+    assert not (tmp_path / "portfolio.py").exists()

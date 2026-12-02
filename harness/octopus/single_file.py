@@ -6,13 +6,20 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any
 
 from rich.markup import escape
 from rich.panel import Panel
 from rich.syntax import Syntax
 
 from octopus.prompts import CORRECTION_PROMPT, SYSTEM_PROMPT
+from octopus.requests import (
+    EditOutcome,
+    ModelClient,
+    call_model,
+    print_measurements,
+    user_message,
+)
 from octopus.ui import console, print_error
 from octopus.workspace import (
     WorkspaceError,
@@ -23,11 +30,9 @@ from octopus.workspace import (
 
 if TYPE_CHECKING:
     from octopus.client import ChatResult
-    from octopus.config import Settings
     from octopus.session import Session
 
 REQUIRED_KEYS = frozenset({"filename", "content"})
-UNAVAILABLE = "unavailable"
 SUPPORTED_FENCE_LANGUAGES = frozenset({"", "json"})
 PREVIEW_LINE_LIMIT = 30
 
@@ -42,18 +47,6 @@ class FileProposal:
 
     filename: str
     content: str
-
-
-class ModelClient(Protocol):
-    """The part of a chat client the handler needs; real and fake both fit."""
-
-    def chat(
-        self,
-        settings: Settings,
-        model: str,
-        messages: Sequence[Mapping[str, Any]],
-        **kwargs: Any,
-    ) -> ChatResult: ...
 
 
 def _strip_fences(text: str) -> str:
@@ -167,19 +160,6 @@ def parse_file_reply(
     return _validate_payload(payload, expected_filename)
 
 
-def _user_message(text: str, current_file: str | None, file_content: str | None) -> str:
-    """Combine the request with the current file, clearly delimited."""
-    if current_file is None or file_content is None:
-        return text
-    return (
-        f"Current content of {current_file}:\n"
-        f"<<<FILE {current_file}>>>\n"
-        f"{file_content}\n"
-        f"<<<END FILE {current_file}>>>\n\n"
-        f"Request: {text}"
-    )
-
-
 def build_messages(
     history: Sequence[Mapping[str, Any]],
     text: str,
@@ -194,7 +174,7 @@ def build_messages(
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         *(dict(message) for message in history),
-        {"role": "user", "content": _user_message(text, current_file, file_content)},
+        {"role": "user", "content": user_message(text, current_file, file_content)},
     ]
 
 
@@ -224,32 +204,6 @@ def _load_current_file(session: Session) -> str | None:
         )
         session.current_file = None
         return None
-
-
-def _call_model(
-    session: Session,
-    client: ModelClient,
-    settings: Settings,
-    messages: Sequence[Mapping[str, Any]],
-    *,
-    retry: bool,
-) -> ChatResult | None:
-    """Count and send one model call, or refuse once the limit is reached."""
-    if session.model_calls >= session.max_model_calls:
-        reason = (
-            "the correction retry would exceed the limit"
-            if retry
-            else "the request was not sent"
-        )
-        print_error(
-            "Model call limit reached "
-            f"(limit {session.max_model_calls}, {session.model_calls} used): "
-            f"{reason}."
-        )
-        return None
-
-    session.model_calls += 1
-    return client.chat(settings, session.model, messages)
 
 
 def _print_proposal(proposal: FileProposal, preview_mode: str = "short") -> None:
@@ -290,16 +244,12 @@ def _display_path(path: Path, workspace: Path) -> str:
         return path.as_posix()
 
 
-def _write_proposal(session: Session, proposal: FileProposal) -> WriteResult | None:
+def _write_proposal(session: Session, proposal: FileProposal) -> WriteResult:
     """Write the proposal inside the workspace and report one short line.
 
-    Returns the write result on success, or ``None`` when the path was rejected.
+    ``WorkspaceError`` propagates so the caller can report the reason.
     """
-    try:
-        result = write_file(session.workspace, proposal.filename, proposal.content)
-    except WorkspaceError as exc:
-        print_error(f"Write rejected: {exc}")
-        return None
+    result = write_file(session.workspace, proposal.filename, proposal.content)
 
     action = "Created" if result.created else "Updated"
     console.print(
@@ -323,45 +273,9 @@ def _remember_success(
     )
 
 
-def _optional_sum(results: Sequence[ChatResult], attribute: str) -> int | None:
-    """Sum a token count across calls, or report it unavailable if one is missing."""
-    values = [getattr(result, attribute) for result in results]
-    if not values or any(value is None for value in values):
-        return None
-    return sum(values)
-
-
-def _optional_cost(results: Sequence[ChatResult]) -> float | None:
-    """Sum cost across calls, or report it unavailable if one is missing."""
-    values = [result.cost_usd for result in results]
-    if not values or any(value is None for value in values):
-        return None
-    return sum(values)
-
-
-def _format_count(value: int | None) -> str:
-    return UNAVAILABLE if value is None else str(value)
-
-
-def _format_cost(value: float | None) -> str:
-    return UNAVAILABLE if value is None else f"${value:.6f}"
-
-
-def print_measurements(results: Sequence[ChatResult]) -> None:
-    """Print one line with tokens, elapsed time and cost for this request."""
-    tokens_in = _optional_sum(results, "prompt_tokens")
-    tokens_out = _optional_sum(results, "completion_tokens")
-    cost = _optional_cost(results)
-    elapsed = sum(result.elapsed_seconds for result in results)
-    line = (
-        f"Tokens in/out: {_format_count(tokens_in)}/{_format_count(tokens_out)}"
-        f" | Elapsed: {elapsed:.2f} s"
-        f" | Cost: {_format_cost(cost)}"
-    )
-    console.print(line, markup=False, highlight=False, soft_wrap=True)
-
-
-def handle_single_file_request(session: Session, text: str, client: ModelClient) -> None:
+def handle_single_file_request(
+    session: Session, text: str, client: ModelClient
+) -> EditOutcome:
     """Ask the model for one file, validate it, show it and write it.
 
     The file is written inside ``session.workspace`` only; an unsafe path is
@@ -369,7 +283,8 @@ def handle_single_file_request(session: Session, text: str, client: ModelClient)
     user request plus a one-line summary, and the file becomes the session's
     current file; the next request sends that file's content from disk.
     A malformed reply gets exactly one correction attempt, which counts as a
-    model call. Failed requests leave the session unchanged.
+    model call. Failed requests leave the session unchanged. Returns the
+    outcome: ``applied``, ``failed`` or ``limit``, with every ``ChatResult``.
     """
     settings = session.settings
     if settings is None:
@@ -385,9 +300,9 @@ def handle_single_file_request(session: Session, text: str, client: ModelClient)
     )
     results: list[ChatResult] = []
 
-    reply = _call_model(session, client, settings, messages, retry=False)
+    reply = call_model(session, client, settings, messages, retry=False)
     if reply is None:
-        return
+        return EditOutcome("limit", "model call limit reached", results)
     results.append(reply)
 
     try:
@@ -401,11 +316,11 @@ def handle_single_file_request(session: Session, text: str, client: ModelClient)
             {"role": "assistant", "content": reply.content or ""},
             {"role": "user", "content": CORRECTION_PROMPT.format(reason=exc)},
         ]
-        retry_reply = _call_model(
+        retry_reply = call_model(
             session, client, settings, correction_messages, retry=True
         )
         if retry_reply is None:
-            return
+            return EditOutcome("limit", "model call limit reached", results)
         results.append(retry_reply)
         try:
             proposal = parse_file_reply(
@@ -413,14 +328,17 @@ def handle_single_file_request(session: Session, text: str, client: ModelClient)
             )
         except ReplyFormatError as retry_exc:
             print_error(f"Model reply rejected again: {retry_exc}")
-            return
+            return EditOutcome("failed", str(retry_exc), results)
 
     _print_proposal(proposal, session.preview_mode)
-    write_result = _write_proposal(session, proposal)
-    if write_result is None:
-        return
+    try:
+        write_result = _write_proposal(session, proposal)
+    except WorkspaceError as exc:
+        print_error(f"Write rejected: {exc}")
+        return EditOutcome("failed", str(exc), results)
 
     _remember_success(
         session, text, proposal.filename, write_result.bytes_written
     )
     print_measurements(results)
+    return EditOutcome("applied", None, results)

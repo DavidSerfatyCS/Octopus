@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from rich.markup import escape
 from rich.panel import Panel
@@ -18,11 +17,13 @@ from rich.syntax import Syntax
 
 from octopus.patching import PatchError, apply_unified_diff
 from octopus.prompts import DIFF_CORRECTION_PROMPT, DIFF_SYSTEM_PROMPT
-from octopus.single_file import (
+from octopus.requests import (
+    EditOutcome,
     ModelClient,
-    _call_model,
-    _user_message,
+    Status,
+    call_model,
     print_measurements,
+    user_message,
 )
 from octopus.ui import console, print_error
 from octopus.workspace import WorkspaceError, resolve_in_workspace, write_file
@@ -31,21 +32,11 @@ if TYPE_CHECKING:
     from octopus.client import ChatResult
     from octopus.session import Session
 
-Status = Literal["applied", "failed", "declined", "stale", "limit"]
 SUPPORTED_FENCE_LANGUAGES = frozenset({"", "diff"})
 
 
 class DiffFormatError(ValueError):
     """The model reply is not a usable unified diff."""
-
-
-@dataclass(slots=True)
-class EditOutcome:
-    """How one diff request ended, plus the model calls it made."""
-
-    status: Status
-    reason: str | None
-    results: list[ChatResult] = field(default_factory=list)
 
 
 def _strip_diff_fence(text: str) -> str:
@@ -98,7 +89,7 @@ def build_diff_messages(
     return [
         {"role": "system", "content": DIFF_SYSTEM_PROMPT},
         *(dict(message) for message in history),
-        {"role": "user", "content": _user_message(text, filename, file_content)},
+        {"role": "user", "content": user_message(text, filename, file_content)},
     ]
 
 
@@ -223,7 +214,7 @@ def handle_diff_request(
     )
     results: list[ChatResult] = []
 
-    reply = _call_model(session, client, settings, messages, retry=False)
+    reply = call_model(session, client, settings, messages, retry=False)
     if reply is None:
         return _outcome("limit", "model call limit reached", results)
     results.append(reply)
@@ -239,7 +230,7 @@ def handle_diff_request(
             {"role": "assistant", "content": reply.content or ""},
             {"role": "user", "content": DIFF_CORRECTION_PROMPT.format(reason=exc)},
         ]
-        retry_reply = _call_model(
+        retry_reply = call_model(
             session, client, settings, correction_messages, retry=True
         )
         if retry_reply is None:
