@@ -29,7 +29,7 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 ## Moment 2 — M2: Diff Mode, Whole-File vs Diff Comparison & Bad Patch Safety
 
 - **Required moment:** Diff for a follow-up change + whole-file vs diff results (output size, time). Bad patch -> file stays intact.
-- **Status:** M2 Tasks 1–4c complete + `compare` default-client wiring fix (`Use the client module as compare default`, **203 passed, 4 skipped** on Windows); Task 5 (`m2-01-compare-table.mp4` retry + real run clips) pending.
+- **Status:** M2 Tasks 1–4d complete (`Tolerate wrong hunk counts and headerless diffs`, **213 passed, 4 skipped** on Windows); Task 5 (`m2-01-compare-table.mp4` and `m2-02-diff-preview.mp4` real runs) pending.
 - **Clips:**
   - `TODO: record m2-01-compare-table.mp4` — run `.venv\Scripts\octopus compare --workspace demo --file portfolio.py --check acceptance\compare_largest_holding.py "<request>"` to capture the side-by-side Rich table (`Metric | whole | diff`: Edit, Check, Output tokens, Elapsed, Cost, Calls).
   - `TODO: record m2-02-diff-preview.mp4` — run `.venv\Scripts\octopus -w demo`, switch with `/mode diff portfolio.py`, send the follow-up change, show the `octopus[diff]>` prompt, colored diff preview, `y` confirmation, and updated program output.
@@ -44,8 +44,11 @@ Asset folder (outside repo): `C:\Users\david\OneDrive - Reichman University\CS-D
 - **Key numbers to say out loud:**
   - Baseline whole-file (M1): **~850–1,850 output tokens**, **3–6 s**, **~$0.0003–0.0005** per call.
   - `TODO`: add M2 `octopus compare` measured output tokens, elapsed time (incl. retries), cost, and check pass/fail for `whole` vs `diff`.
-  - M2 harness tests so far (after `compare` default-wiring fix): **203 passed, 4 skipped** on Windows.
-  - Lesson for the video: the first real `octopus compare` attempt failed with 0 calls and $0 spent (`AttributeError: 'function' object has no attribute 'chat'`) because `compare` passed the `chat` function instead of the client module—a wiring bug hidden by `FakeChatClient` in unit tests until the first real run.
+  - M2 harness tests so far (after Task 4d): **213 passed, 4 skipped** on Windows.
+  - Real diff-mode failure before Task 4d (DeepSeek v4 Flash): failed twice (missing `--- ` header, then wrong hunk header counts; **1,451/93 tokens**, **$0.000141**) and left `portfolio.py` untouched — genuine "bad patch leaves file intact" moment.
+  - Lessons for the video:
+    1. Fakes in tests hid a `compare` default-client wiring bug (`AttributeError: 'function' object has no attribute 'chat'`, 0 calls, $0 spent) until the first real run.
+    2. LLMs miscount hunk headers, so Task 4d derives counts from the hunk body, accepts replies starting at `@@`, and prints the rejected reply (12 dim lines) while keeping all-or-nothing content matching.
 
 ---
 
