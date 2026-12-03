@@ -57,3 +57,12 @@ Request used: `In portfolio.py, after the category percentages, print one final 
 | 11 | M4 | `video-assets/m4-02-respan-test-run.png` | Respan Tree view: `tool run_tests` and `harness test run` under their model calls; crop the browser bookmarks bar | Respan UI, trace id printed by Octopus |
 Request used: `Run the tests first, then fix the bug in the program so that all tests pass.`
 
+### M4 media received
+- `m4-01-repair-run.mp4` (80 s; frames reviewed): planted bug diff, banner (`demo` workspace, max calls 8), `/test` Passed 3 / Failed 4, `/mode agent`, request, `run_tests()`, two `read_file`, patch preview, `y`, harness rerun Passed 7. Final: `Limit: 8 | Calls: 4 | Stopped: finished`, tokens 16659/609, 16.47 s, $0.000872, `Verification: verified`, Respan trace 322b2166714a8f01b97b60686c0a3556.
+- `m4-02-respan-test-run.png`: cropped copy of `m4 respan 2.png` (bookmarks bar removed). Tree view: `tool run_tests`, two `tool read_file`, `tool apply_diff`, `harness test run`. Use only the cropped file; the originals `m4 respan*.png` show the browser bookmarks.
+- A first attempt without `-w demo` used the repo root and the tests could not run (13 collection errors, no edits).
+
+### Pending M4 media
+| # | Milestone | File name | What must be visible | Commands |
+|---|-----------|-----------|----------------------|----------|
+| 12 | M4 | `video-assets/m4-03-unit-test.png` | `test_deposit_growth_matches_hand_computed_month_values` with its dates and expected values (needed: the clip does not open a test) | `notepad demo\tests\test_portfolio.py`, lines 59-85 |
